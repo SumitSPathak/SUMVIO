@@ -1,0 +1,51 @@
+
+import { z } from 'zod';
+
+// Decimal(19,2): maximum 17 integer digits + 2 decimal digits.
+const amountSchema = z.string()
+  .trim()
+  .regex(
+    /^\d{1,17}(\.\d{1,2})?$/,
+    'Amount must contain up to 17 integer digits and 2 decimal places',
+  )
+  .refine(
+    (value) => Number(value) > 0,
+    'Amount must be greater than zero',
+  );
+
+const accountIdSchema = z.string().uuid();
+
+const descriptionSchema = z.string()
+  .trim()
+  .max(255, 'Description cannot exceed 255 characters')
+  .optional();
+
+export const depositSchema = z.object({
+  accountId: accountIdSchema,
+  amount: amountSchema,
+  description: descriptionSchema,
+}).strict();
+
+export const withdrawalSchema = z.object({
+  accountId: accountIdSchema,
+  amount: amountSchema,
+  description: descriptionSchema,
+}).strict();
+
+export const transferSchema = z.object({
+  fromAccountId: accountIdSchema,
+  toAccountNumber: z.string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{5,24}$/, 'Invalid recipient account number'),
+  amount: amountSchema,
+  description: descriptionSchema,
+}).strict();
+
+export const historySchema = z.object({
+  accountId: accountIdSchema,
+}).strict();
+
+export type DepositInput = z.infer<typeof depositSchema>;
+export type WithdrawalInput = z.infer<typeof withdrawalSchema>;
+export type TransferInput = z.infer<typeof transferSchema>;

@@ -1,0 +1,1 @@
+export default { content: ['./index.html', './src/**/*.{ts,tsx}'], theme: { extend: { colors: { sumvio: { ink: '#080F1D', panel: '#101B2C', card: '#142238', blue: '#4285F4', cyan: '#22D3EE' } } } }, plugins: [] };

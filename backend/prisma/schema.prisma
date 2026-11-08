@@ -1,0 +1,73 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum AccountType {
+  SAVINGS
+  CURRENT
+}
+
+enum AccountStatus {
+  ACTIVE
+  FROZEN
+  CLOSED
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  fullName     String    @db.VarChar(80)
+  email        String    @unique @db.VarChar(254)
+  phone        String?   @db.VarChar(20)
+  passwordHash String
+  role         String    @default("CUSTOMER") @db.VarChar(20)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  accounts     Account[]
+}
+
+model Account {
+  id            String        @id @default(uuid()) @db.Uuid
+  accountNumber String        @unique @db.VarChar(24)
+  type          AccountType
+  status        AccountStatus @default(ACTIVE)
+  currency      String        @default("INR") @db.Char(3)
+  balance       Decimal       @default(0) @db.Decimal(19, 2)
+  userId        String        @db.Uuid
+  user          User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  transactions  Transaction[]
+
+  @@index([userId, status])
+}
+
+model Transaction {
+  id            String          @id @default(uuid()) @db.Uuid
+  reference     String          @db.VarChar(40)
+  type          TransactionType
+  amount        Decimal         @db.Decimal(19, 2)
+  balanceBefore Decimal         @db.Decimal(19, 2)
+  balanceAfter  Decimal         @db.Decimal(19, 2)
+  description   String?         @db.VarChar(255)
+  accountId     String          @db.Uuid
+  account       Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdAt     DateTime        @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([reference])
+}
