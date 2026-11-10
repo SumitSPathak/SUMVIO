@@ -56,7 +56,7 @@ async function runSerializableTransaction<T>(
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await prisma.$transaction(operation, {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        isolationLevel: 'Serializable',
       });
     } catch (error: unknown) {
       const isSerializationConflict =

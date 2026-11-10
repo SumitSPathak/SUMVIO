@@ -44,20 +44,23 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 
 // Global API rate limiting
+const apiRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many requests. Please try again later.',
+    },
+  },
+});
+
+// Explicit Express handler type resolves middleware overload compatibility.
 app.use(
   '/api',
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 300,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    message: {
-      error: {
-        code: 'RATE_LIMIT_EXCEEDED',
-        message: 'Too many requests. Please try again later.',
-      },
-    },
-  }),
+  apiRateLimiter as unknown as express.RequestHandler,
 );
 
 // Health check
