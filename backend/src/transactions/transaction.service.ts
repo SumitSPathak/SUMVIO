@@ -1,9 +1,6 @@
 
 import { Prisma } from '@prisma/client';
-import {
-  Decimal,
-  PrismaClientKnownRequestError,
-} from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/library';
 import { randomBytes } from 'node:crypto';
 
 import { prisma } from '../lib/prisma.js';
@@ -63,7 +60,9 @@ async function runSerializableTransaction<T>(
       });
     } catch (error: unknown) {
       const isSerializationConflict =
-        error instanceof PrismaClientKnownRequestError &&
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
         error.code === 'P2034';
 
       if (!isSerializationConflict || attempt === maxAttempts) {
