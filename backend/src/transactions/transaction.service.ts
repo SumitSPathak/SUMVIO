@@ -1,7 +1,13 @@
+
 import { Prisma } from '@prisma/client';
+import {
+  Decimal,
+  PrismaClientKnownRequestError,
+} from '@prisma/client/runtime/library';
 import { randomBytes } from 'node:crypto';
 
 import { prisma } from '../lib/prisma.js';
+
 import type {
   DepositInput,
   WithdrawalInput,
@@ -19,11 +25,11 @@ function createReference(): string {
   return `SVTX${randomBytes(12).toString('hex').toUpperCase()}`;
 }
 
-function decimalAmount(value: string): Prisma.Decimal {
-  let amount: Prisma.Decimal;
+function decimalAmount(value: string): Decimal {
+  let amount: Decimal;
 
   try {
-    amount = new Prisma.Decimal(value);
+    amount = new Decimal(value);
   } catch {
     throw new TransactionError('Invalid transaction amount', 400);
   }
@@ -35,7 +41,6 @@ function decimalAmount(value: string): Prisma.Decimal {
     );
   }
 
-  // Keep monetary amounts to two decimal places.
   if (amount.decimalPlaces() > 2) {
     throw new TransactionError(
       'Transaction amount cannot have more than two decimal places',
@@ -56,9 +61,9 @@ async function runSerializableTransaction<T>(
       return await prisma.$transaction(operation, {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       });
-    } catch (error) {
+    } catch (error: unknown) {
       const isSerializationConflict =
-        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error instanceof PrismaClientKnownRequestError &&
         error.code === 'P2034';
 
       if (!isSerializationConflict || attempt === maxAttempts) {
@@ -74,7 +79,10 @@ async function runSerializableTransaction<T>(
     }
   }
 
-  throw new TransactionError('Transaction could not be completed', 409);
+  throw new TransactionError(
+    'Transaction could not be completed',
+    409,
+  );
 }
 
 export async function depositMoney(
@@ -100,7 +108,7 @@ export async function depositMoney(
       throw new TransactionError('Account is not active', 400);
     }
 
-    const before = new Prisma.Decimal(account.balance);
+    const before = new Decimal(account.balance);
     const after = before.plus(amount);
 
     await tx.account.update({
@@ -152,7 +160,7 @@ export async function withdrawMoney(
       throw new TransactionError('Account is not active', 400);
     }
 
-    const before = new Prisma.Decimal(account.balance);
+    const before = new Decimal(account.balance);
 
     if (before.lt(amount)) {
       throw new TransactionError('Insufficient balance', 400);
@@ -236,18 +244,17 @@ export async function transferMoney(
       );
     }
 
-    const senderBefore = new Prisma.Decimal(sender.balance);
+    const senderBefore = new Decimal(sender.balance);
 
     if (senderBefore.lt(amount)) {
       throw new TransactionError('Insufficient balance', 400);
     }
 
-    const receiverBefore = new Prisma.Decimal(receiver.balance);
+    const receiverBefore = new Decimal(receiver.balance);
 
     const senderAfter = senderBefore.minus(amount);
     const receiverAfter = receiverBefore.plus(amount);
 
-    // Both account updates and both ledger entries are atomic.
     await tx.account.update({
       where: { id: sender.id },
       data: { balance: senderAfter },
