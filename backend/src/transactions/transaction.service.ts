@@ -1,3 +1,5 @@
+import { notify } from '../notifications.js';
+import { operable, visible } from '../accounts/account.service.js';
 
 import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
@@ -5,14 +7,13 @@ import { randomBytes } from 'node:crypto';
 
 import { prisma } from '../lib/prisma.js';
 
-import type {
-  DepositInput,
-  WithdrawalInput,
-  TransferInput,
-} from './transaction.schemas.js';
+import type { DepositInput, WithdrawalInput, TransferInput } from './transaction.schemas.js';
 
 export class TransactionError extends Error {
-  constructor(message: string, public statusCode: number) {
+  constructor(
+    message: string,
+    public statusCode: number,
+  ) {
     super(message);
     this.name = 'TransactionError';
   }
@@ -32,23 +33,17 @@ function decimalAmount(value: string): Decimal {
   }
 
   if (!amount.isFinite() || amount.lte(0)) {
-    throw new TransactionError(
-      'Transaction amount must be greater than zero',
-      400,
-    );
+    throw new TransactionError('Transaction amount must be greater than zero', 400);
   }
 
   if (amount.decimalPlaces() > 2) {
-    throw new TransactionError(
-      'Transaction amount cannot have more than two decimal places',
-      400,
-    );
+    throw new TransactionError('Transaction amount cannot have more than two decimal places', 400);
   }
 
   return amount;
 }
 
-async function runSerializableTransaction<T>(
+export async function runSerializableTransaction<T>(
   operation: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   const maxAttempts = 3;
@@ -60,17 +55,11 @@ async function runSerializableTransaction<T>(
       });
     } catch (error: unknown) {
       const isSerializationConflict =
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 'P2034';
+        typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2034';
 
       if (!isSerializationConflict || attempt === maxAttempts) {
         if (isSerializationConflict) {
-          throw new TransactionError(
-            'Transaction conflict. Please try again.',
-            409,
-          );
+          throw new TransactionError('Transaction conflict. Please try again.', 409);
         }
 
         throw error;
@@ -78,16 +67,10 @@ async function runSerializableTransaction<T>(
     }
   }
 
-  throw new TransactionError(
-    'Transaction could not be completed',
-    409,
-  );
+  throw new TransactionError('Transaction could not be completed', 409);
 }
 
-export async function depositMoney(
-  input: DepositInput,
-  userId: string,
-) {
+export async function depositMoney(input: DepositInput, userId: string) {
   const amount = decimalAmount(input.amount);
   const reference = createReference();
 
@@ -95,7 +78,7 @@ export async function depositMoney(
     const account = await tx.account.findFirst({
       where: {
         id: input.accountId,
-        userId,
+        ...operable(userId),
       },
     });
 
@@ -110,11 +93,15 @@ export async function depositMoney(
     const before = new Decimal(account.balance);
     const after = before.plus(amount);
 
+    await tx.item.create({
+      data: { userId, kind: 'audit', label: after.gt(before) ? 'deposit' : 'withdrawal', value: reference },
+    });
     await tx.account.update({
       where: { id: account.id },
       data: { balance: after },
     });
 
+    await notify(tx, account, after.gt(before) ? 'Deposit' : 'Withdrawal', amount);
     const transaction = await tx.transaction.create({
       data: {
         reference,
@@ -136,10 +123,7 @@ export async function depositMoney(
   });
 }
 
-export async function withdrawMoney(
-  input: WithdrawalInput,
-  userId: string,
-) {
+export async function withdrawMoney(input: WithdrawalInput, userId: string) {
   const amount = decimalAmount(input.amount);
   const reference = createReference();
 
@@ -147,7 +131,7 @@ export async function withdrawMoney(
     const account = await tx.account.findFirst({
       where: {
         id: input.accountId,
-        userId,
+        ...operable(userId),
       },
     });
 
@@ -161,17 +145,21 @@ export async function withdrawMoney(
 
     const before = new Decimal(account.balance);
 
-    if (before.lt(amount)) {
-      throw new TransactionError('Insufficient balance', 400);
+    if (before.lt(amount) || (!before.eq(amount) && before.minus(amount).lt(account.minimum))) {
+      throw new TransactionError('Insufficient balance after required minimum', 400);
     }
 
     const after = before.minus(amount);
 
+    await tx.item.create({
+      data: { userId, kind: 'audit', label: after.gt(before) ? 'deposit' : 'withdrawal', value: reference },
+    });
     await tx.account.update({
       where: { id: account.id },
       data: { balance: after },
     });
 
+    await notify(tx, account, after.gt(before) ? 'Deposit' : 'Withdrawal', amount);
     const transaction = await tx.transaction.create({
       data: {
         reference,
@@ -193,18 +181,17 @@ export async function withdrawMoney(
   });
 }
 
-export async function transferMoney(
-  input: TransferInput,
-  userId: string,
-) {
+export async function transferMoney(input: TransferInput, userId: string) {
   const amount = decimalAmount(input.amount);
   const reference = createReference();
 
   return runSerializableTransaction(async (tx) => {
+    if (await tx.transaction.findUnique({ where: { requestId: input.requestId } }))
+      throw new TransactionError('Transfer already submitted. Check history.', 409);
     const sender = await tx.account.findFirst({
       where: {
         id: input.fromAccountId,
-        userId,
+        ...operable(userId),
       },
     });
 
@@ -223,30 +210,21 @@ export async function transferMoney(
     });
 
     if (!receiver || receiver.status !== 'ACTIVE') {
-      throw new TransactionError(
-        'Receiver account not found or inactive',
-        404,
-      );
+      throw new TransactionError('Receiver account not found or inactive', 404);
     }
 
     if (sender.id === receiver.id) {
-      throw new TransactionError(
-        'Cannot transfer to the same account',
-        400,
-      );
+      throw new TransactionError('Cannot transfer to the same account', 400);
     }
 
     if (sender.currency !== receiver.currency) {
-      throw new TransactionError(
-        'Account currencies do not match',
-        400,
-      );
+      throw new TransactionError('Account currencies do not match', 400);
     }
 
     const senderBefore = new Decimal(sender.balance);
 
-    if (senderBefore.lt(amount)) {
-      throw new TransactionError('Insufficient balance', 400);
+    if (senderBefore.minus(amount).lt(sender.minimum)) {
+      throw new TransactionError('Insufficient balance after required minimum', 400);
     }
 
     const receiverBefore = new Decimal(receiver.balance);
@@ -264,17 +242,22 @@ export async function transferMoney(
       data: { balance: receiverAfter },
     });
 
+    await tx.item.create({ data: { userId, kind: 'audit', label: input.rail, value: reference } });
+    await notify(tx, sender, input.rail + ' sent', amount);
+    await notify(tx, receiver, input.rail + ' received', amount);
     await tx.transaction.createMany({
       data: [
         {
           reference,
           type: 'TRANSFER_OUT',
+          requestId: input.requestId,
           amount,
           balanceBefore: senderBefore,
           balanceAfter: senderAfter,
-          description:
-            input.description ??
-            `Transfer to ${receiver.accountNumber}`,
+          description: (input.rail + ' to ' + receiver.accountNumber + ' ' + (input.description || '')).slice(
+            0,
+            255,
+          ),
           accountId: sender.id,
         },
         {
@@ -283,9 +266,10 @@ export async function transferMoney(
           amount,
           balanceBefore: receiverBefore,
           balanceAfter: receiverAfter,
-          description:
-            input.description ??
-            `Transfer from ${sender.accountNumber}`,
+          description: (input.rail + ' from ' + sender.accountNumber + ' ' + (input.description || '')).slice(
+            0,
+            255,
+          ),
           accountId: receiver.id,
         },
       ],
@@ -301,14 +285,11 @@ export async function transferMoney(
   });
 }
 
-export async function getTransactionHistory(
-  accountId: string,
-  userId: string,
-) {
+export async function getTransactionHistory(accountId: string, userId: string, page = 0) {
   const account = await prisma.account.findFirst({
     where: {
       id: accountId,
-      userId,
+      ...visible(userId),
     },
     select: {
       id: true,
@@ -323,9 +304,8 @@ export async function getTransactionHistory(
     where: {
       accountId: account.id,
     },
-    orderBy: {
-      createdAt: 'desc',
-    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip: page * 100,
     take: 100,
   });
 }

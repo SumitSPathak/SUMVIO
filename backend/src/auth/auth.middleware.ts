@@ -1,3 +1,4 @@
+import { prisma } from '../lib/prisma.js';
 
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
@@ -15,10 +16,7 @@ declare global {
   }
 }
 
-function unauthorized(
-  res: Response,
-  message: string,
-): void {
+function unauthorized(res: Response, message: string): void {
   res.status(401).json({
     error: {
       code: 'INVALID_TOKEN',
@@ -27,11 +25,7 @@ function unauthorized(
   });
 }
 
-export function authenticateToken(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
+export async function authenticateToken(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authorization = req.headers.authorization;
 
   if (!authorization?.startsWith('Bearer ')) {
@@ -69,19 +63,37 @@ export function authenticateToken(
       typeof decoded.sub !== 'string' ||
       !decoded.sub ||
       typeof decoded.role !== 'string' ||
-      !decoded.role
+      !['ADMIN', 'CUSTOMER'].includes(decoded.role)
     ) {
       unauthorized(res, 'Invalid authentication token');
       return;
     }
 
+    if (
+      typeof decoded.sid !== 'string' ||
+      !(await prisma.session.findFirst({
+        where: {
+          id: decoded.sid,
+          userId: decoded.sub,
+          expires: { gt: new Date() },
+          user: { role: decoded.role },
+        },
+      }))
+    ) {
+      unauthorized(res, 'Session ended');
+      return;
+    }
     res.locals.authUser = {
       userId: decoded.sub,
       role: decoded.role,
     };
 
     next();
-  } catch {
+  } catch (error) {
+    if (!(error instanceof jwt.JsonWebTokenError)) {
+      next(error);
+      return;
+    }
     unauthorized(res, 'Token is invalid or expired');
   }
 }

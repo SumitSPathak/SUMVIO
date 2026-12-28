@@ -1,3 +1,8 @@
+import './env.js';
+import { banking } from './banking.js';
+
+import { prisma } from './lib/prisma.js';
+import cookieParser from 'cookie-parser';
 
 import express from 'express';
 import cors from 'cors';
@@ -10,15 +15,15 @@ import transactionRouter from './transactions/transaction.routes.js';
 
 export const app = express();
 
+app.use(cookieParser() as unknown as express.RequestHandler);
 app.disable('x-powered-by');
+if (process.env.TRUST_PROXY_HOPS === '1') app.set('trust proxy', 1);
 
 // Security headers
 app.use(helmet());
 
 // CORS configuration
-const allowedOrigins = (
-  process.env.FRONTEND_URL ?? 'http://localhost:5173'
-)
+const allowedOrigins = (process.env.FRONTEND_URL ?? 'http://localhost:5173')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -58,13 +63,19 @@ const apiRateLimiter = rateLimit({
 });
 
 // Explicit Express handler type resolves middleware overload compatibility.
-app.use(
-  '/api',
-  apiRateLimiter as unknown as express.RequestHandler,
-);
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 
 // Health check
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
+  try {
+    await prisma.deposit.findFirst({ select: { interest: true } });
+  } catch {
+    res.status(503).json({ error: { message: 'Database unavailable or migrations pending' } });
+    return;
+  }
   res.status(200).json({
     status: 'ok',
     service: 'sumvio-api',
@@ -72,7 +83,8 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-// API routes
+app.use('/api', apiRateLimiter as unknown as express.RequestHandler);
+app.use('/api/banking', banking);
 app.use('/api/auth', authRouter);
 app.use('/api/accounts', accountRouter);
 app.use('/api/transactions', transactionRouter);
@@ -88,62 +100,47 @@ app.use((_req, res) => {
 });
 
 // Central error handler
-app.use(
-  (
-    err: unknown,
-    _req: express.Request,
-    res: express.Response,
-    _next: express.NextFunction,
-  ) => {
-    if (
-      err instanceof SyntaxError &&
-      'status' in err &&
-      err.status === 400
-    ) {
-      res.status(400).json({
-        error: {
-          code: 'INVALID_JSON',
-          message: 'Invalid JSON request body',
-        },
-      });
-      return;
-    }
-
-    if (
-      typeof err === 'object' &&
-      err !== null &&
-      'type' in err &&
-      err.type === 'entity.too.large'
-    ) {
-      res.status(413).json({
-        error: {
-          code: 'PAYLOAD_TOO_LARGE',
-          message: 'Request body exceeds the allowed size',
-        },
-      });
-      return;
-    }
-
-    if (
-      err instanceof Error &&
-      err.message === 'Origin not allowed by CORS'
-    ) {
-      res.status(403).json({
-        error: {
-          code: 'CORS_FORBIDDEN',
-          message: 'Request origin is not allowed',
-        },
-      });
-      return;
-    }
-
-    console.error('SUMVIO API Error:', err);
-
-    res.status(500).json({
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (err instanceof SyntaxError && 'status' in err && err.status === 400) {
+    res.status(400).json({
       error: {
-        code: 'INTERNAL_ERROR',
-        message: 'Internal server error',
+        code: 'INVALID_JSON',
+        message: 'Invalid JSON request body',
       },
     });
-  },
-);
+    return;
+  }
+
+  if (typeof err === 'object' && err !== null && 'type' in err && err.type === 'entity.too.large') {
+    res.status(413).json({
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request body exceeds the allowed size',
+      },
+    });
+    return;
+  }
+
+  if (err instanceof Error && err.message === 'Origin not allowed by CORS') {
+    res.status(403).json({
+      error: {
+        code: 'CORS_FORBIDDEN',
+        message: 'Request origin is not allowed',
+      },
+    });
+    return;
+  }
+
+  if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
+    res.status(409).json({ error: { message: 'Already submitted. Check history.' } });
+    return;
+  }
+  console.error('SUMVIO API Error:', err instanceof Error ? err.name : 'unknown');
+
+  res.status(500).json({
+    error: {
+      code: 'INTERNAL_ERROR',
+      message: 'Internal server error',
+    },
+  });
+});

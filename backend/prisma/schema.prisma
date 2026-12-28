@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -9,9 +8,72 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  fullName     String    @db.VarChar(80)
+  email        String    @unique @db.VarChar(254)
+  phone        String?   @db.VarChar(20)
+  passwordHash String
+  role         String    @default("CUSTOMER") @db.VarChar(20)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  accounts     Account[]
+  shared       Account[] @relation("shared")
+  sessions     Session[]
+  items        Item[]
+}
+
+model Account {
+  id            String        @id @default(uuid()) @db.Uuid
+  accountNumber String        @unique @db.VarChar(24)
+  type          AccountType
+  status        AccountStatus @default(ACTIVE)
+  currency      String        @default("INR") @db.Char(3)
+  balance       Decimal       @default(0) @db.Decimal(19, 2)
+  userId        String        @db.Uuid
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  partnerId     String?       @db.Uuid
+  partner       User?         @relation("shared", fields: [partnerId], references: [id])
+  branch        String        @default("SV001")
+  minimum       Decimal       @default(0) @db.Decimal(19, 2)
+  rate          Decimal       @default(3) @db.Decimal(5, 2)
+  deposits      Deposit[]
+  user          User          @relation(fields: [userId], references: [id])
+  transactions  Transaction[]
+
+  @@index([userId, status])
+}
+
+model Transaction {
+  id            String          @id @default(uuid()) @db.Uuid
+  requestId     String?         @unique @db.Uuid
+  reference     String          @db.VarChar(40)
+  type          TransactionType
+  amount        Decimal         @db.Decimal(19, 2)
+  balanceBefore Decimal         @db.Decimal(19, 2)
+  balanceAfter  Decimal         @db.Decimal(19, 2)
+  description   String?         @db.VarChar(255)
+  accountId     String          @db.Uuid
+  createdAt     DateTime        @default(now())
+  account       Account         @relation(fields: [accountId], references: [id])
+
+  @@index([accountId, createdAt])
+  @@index([reference])
+}
+
 enum AccountType {
   SAVINGS
   CURRENT
+  SALARY
+  ZERO_BALANCE
+  STUDENT
+  JOINT
+  SENIOR_CITIZEN
+  MINOR
+  BUSINESS
+  NRE
+  NRO
 }
 
 enum AccountStatus {
@@ -27,47 +89,46 @@ enum TransactionType {
   TRANSFER_OUT
 }
 
-model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  fullName     String    @db.VarChar(80)
-  email        String    @unique @db.VarChar(254)
-  phone        String?   @db.VarChar(20)
-  passwordHash String
-  role         String    @default("CUSTOMER") @db.VarChar(20)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  accounts     Account[]
+model Session {
+  id      String   @id @default(uuid()) @db.Uuid
+  userId  String   @db.Uuid
+  user    User     @relation(fields: [userId], references: [id])
+  digest  String   @unique
+  expires DateTime
 }
 
-model Account {
-  id            String        @id @default(uuid()) @db.Uuid
-  accountNumber String        @unique @db.VarChar(24)
-  type          AccountType
-  status        AccountStatus @default(ACTIVE)
-  currency      String        @default("INR") @db.Char(3)
-  balance       Decimal       @default(0) @db.Decimal(19, 2)
-  userId        String        @db.Uuid
-  user          User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-
-  transactions  Transaction[]
-
-  @@index([userId, status])
+model Deposit {
+  id          String   @id @default(uuid()) @db.Uuid
+  accountId   String   @db.Uuid
+  account     Account  @relation(fields: [accountId], references: [id])
+  kind        String
+  principal   Decimal  @db.Decimal(19, 2)
+  interest    Decimal  @default(0) @db.Decimal(19, 2)
+  installment Decimal  @db.Decimal(19, 2)
+  rate        Decimal  @db.Decimal(5, 2)
+  maturity    DateTime
+  createdAt   DateTime @default(now())
+  closed      Boolean  @default(false)
 }
 
-model Transaction {
-  id            String          @id @default(uuid()) @db.Uuid
-  reference     String          @db.VarChar(40)
-  type          TransactionType
-  amount        Decimal         @db.Decimal(19, 2)
-  balanceBefore Decimal         @db.Decimal(19, 2)
-  balanceAfter  Decimal         @db.Decimal(19, 2)
-  description   String?         @db.VarChar(255)
-  accountId     String          @db.Uuid
-  account       Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  createdAt     DateTime        @default(now())
+model Item {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  kind      String
+  label     String
+  value     String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
 
-  @@index([accountId, createdAt])
+  @@index([userId, kind])
+}
+
+model Posting {
+  id        String  @id @default(uuid()) @db.Uuid
+  reference String
+  ledger    String
+  delta     Decimal @db.Decimal(19, 2)
+
   @@index([reference])
 }

@@ -1,21 +1,18 @@
-
 import { prisma } from '../lib/prisma.js';
 import { AuthError } from '../auth/auth.service.js';
 
+export const visible = (userId: string) => ({ OR: [{ userId }, { partnerId: userId }] });
+// Guardian opens and operates a minor account. The named minor may view only.
+export const operable = (userId: string) => ({
+  OR: [{ userId }, { partnerId: userId, type: 'JOINT' as const }],
+});
 export async function getUserAccounts(userId: string) {
   return prisma.account.findMany({
-    where: {
-      userId,
-      status: { not: 'CLOSED' },
-    },
-    select: {
-      id: true,
-      accountNumber: true,
-      type: true,
-      status: true,
-      currency: true,
-      balance: true,
-      createdAt: true,
+    where: visible(userId),
+    include: {
+      user: { select: { fullName: true } },
+      partner: { select: { fullName: true } },
+      deposits: true,
     },
     orderBy: {
       createdAt: 'desc',
@@ -23,14 +20,11 @@ export async function getUserAccounts(userId: string) {
   });
 }
 
-export async function getAccountById(
-  userId: string,
-  accountId: string,
-) {
+export async function getAccountById(userId: string, accountId: string) {
   const account = await prisma.account.findFirst({
     where: {
       id: accountId,
-      userId,
+      ...visible(userId),
     },
     select: {
       id: true,
