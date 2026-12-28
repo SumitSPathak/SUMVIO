@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
@@ -47,13 +47,55 @@ const post = <T,>(path: string, data: object) =>
   request<T>('/auth/opening' + path, undefined, { method: 'POST', body: JSON.stringify(data) });
 export default function OpenAccount() {
   const go = useNavigate();
-  const existing = !!sessionStorage.getItem('sumvio_token');
+
+  const route = useLocation();
+  // Keep only navigation metadata in history. Credentials and drafts stay in memory.
+  const [flow] = useState(() => crypto.randomUUID());
+  const origin = route.state?.origin;
+  const existing = origin === 'accounts';
+  const [user] = useState<User | null>(() =>
+    existing ? JSON.parse(sessionStorage.getItem('sumvio_user') || 'null') : null,
+  );
+  const order = existing ? [0, 3, 5, 6, 7] : steps.map((_, i) => i);
+  const position = route.state?.flow === flow ? route.state.index : 0;
+  // Reload loses the draft. Return to its original entry so Back exits in one click.
+  const staleDepth = route.state?.flow !== flow ? route.state?.index : 0;
+  useEffect(() => {
+    if (!Number.isInteger(staleDepth) || staleDepth < 1 || staleDepth > order.length - 3) return;
+    const timer = setTimeout(() => go(-staleDepth), 0);
+    return () => clearTimeout(timer);
+  }, [staleDepth, order.length, go]);
+  const [limit, allow] = useState(0);
+  const [accepted, accept] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [finishing, finish] = useState(false);
+  const pending = useRef(false);
+  const issuedFor = useRef({ identity: '', until: 0 });
+  const destination = existing ? '/dashboard?tab=Accounts' : '/dashboard';
+  function leave(cancel = false) {
+    if (cancel && product && !window.confirm('Discard this application and all entered details?')) return;
+    if (origin) go(-position - 1);
+    else if (position) {
+      discard.current = true;
+      go(-position);
+    } else go('/', { replace: true });
+  }
+  const discard = useRef(false);
+  function changed() {
+    allow(position);
+    accept(false);
+  }
+  useEffect(() => {
+    if (discard.current && position === 0) go('/', { replace: true });
+    else if (position > limit) go(limit - position);
+  }, [position, limit, go]);
+
   const heading = useRef<HTMLHeadingElement>(null);
-  const [step, setStep] = useState(0);
+
   const [list, setList] = useState<Product[]>([]);
   const [product, select] = useState<Product>();
-  const [fullName, name] = useState(''),
-    [email, mail] = useState(''),
+  const [fullName, name] = useState(user?.fullName || ''),
+    [email, mail] = useState(user?.email || ''),
     [partner, invite] = useState(''),
     [nominee, nominate] = useState('');
   const [challenge, setChallenge] = useState({ code: '', challenge: '' }),
@@ -64,9 +106,14 @@ export default function OpenAccount() {
   const [busy, lock] = useState(false),
     [error, warn] = useState('');
   const [account, created] = useState<Account>();
+
+  const complete = !!account || sent;
+  const step = complete ? (finishing ? 7 : 6) : order[Math.min(position, limit)];
+  const progress = order.indexOf(step) + 1;
   const type = product?.type;
   const minor = type === 'MINOR',
     shared = minor || type === 'JOINT';
+  const showNominee = !minor && !(existing && shared);
   const label = type ? catalog[type][0] + ' Account' : 'Choose an account';
   useEffect(() => {
     request<Product[]>('/auth/opening/products')
@@ -74,15 +121,20 @@ export default function OpenAccount() {
       .catch((e) => warn(e.message));
   }, []);
   useEffect(() => {
+    warn('');
     heading.current?.focus();
     window.scrollTo(0, 0);
   }, [step]);
   useEffect(() => {
+    if (complete && position) {
+      go(-position);
+      return;
+    }
     if (!account) return;
-    const timer = setTimeout(() => setStep(7), 1700);
+    const timer = setTimeout(() => finish(true), 1700);
     const redirect = setTimeout(
       () =>
-        go('/dashboard', {
+        go(destination, {
           replace: true,
           state: {
             openingMessage:
@@ -98,20 +150,24 @@ export default function OpenAccount() {
       clearTimeout(timer);
       clearTimeout(redirect);
     };
-  }, [account, go, label]);
+  }, [account, go, label, position, complete, destination]);
   async function next(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || account || !product) return;
+    if (pending.current || complete || !product || position > limit) return;
+    pending.current = true;
+    const current = () => (window.history.state?.key ?? 'default') === route.key;
     warn('');
     lock(true);
     try {
       const identity = { type, fullName: fullName.trim(), email: email.trim().toLowerCase() };
-      if (step === 0 && existing) {
-        go('/dashboard', { state: { additionalType: type } });
-        return;
-      }
-      if (step === 1) {
+      const fingerprint = JSON.stringify(identity);
+      if (
+        step === 1 &&
+        (issuedFor.current.identity !== fingerprint || issuedFor.current.until <= Date.now())
+      ) {
         const issued = await post<typeof challenge>('/challenge', identity);
+        if (!current()) return;
+        issuedFor.current = { identity: fingerprint, until: Date.now() + 14 * 60000 };
         setChallenge(issued);
         enter('');
         verify('');
@@ -135,6 +191,24 @@ export default function OpenAccount() {
           throw Error('Use uppercase, lowercase, a digit and a symbol within 72 bytes.');
       }
       if (step === 5) {
+        if (!accepted) return;
+        if (existing) {
+          const token = sessionStorage.getItem('sumvio_token');
+          if (!token || !user) throw Error('Please sign in again.');
+          const result = await request<Account>('/banking', token, {
+            method: 'POST',
+            body: JSON.stringify({
+              action: 'open',
+              type,
+              requestId: flow,
+              nominee: (showNominee && nominee.trim()) || undefined,
+              partner: shared ? partner.trim() : undefined,
+            }),
+          });
+          if (shared) setSent(true);
+          else created(result);
+          return;
+        }
         const r = await post<{ accessToken: string; user: User; account: Account }>('', {
           ...identity,
           password,
@@ -148,11 +222,15 @@ export default function OpenAccount() {
         sessionStorage.setItem('sumvio_token', r.accessToken);
         sessionStorage.setItem('sumvio_user', JSON.stringify(r.user));
         created(r.account);
+        return;
       }
-      setStep(step + 1);
+      if (!current()) return;
+      allow((n) => Math.max(n, position + 1));
+      go('/open-account?step=' + (position + 2), { state: { flow, origin, index: position + 1 } });
     } catch (err) {
-      warn(err instanceof Error ? err.message : 'Please try again.');
+      if (current()) warn(err instanceof Error ? err.message : 'Please try again.');
     } finally {
+      pending.current = false;
       lock(false);
     }
   }
@@ -160,7 +238,11 @@ export default function OpenAccount() {
     <main className="opening">
       <header>
         <Brand />
-        <Link to={existing ? '/dashboard' : '/login'}>{existing ? 'Dashboard' : 'Log in'} →</Link>
+        {!complete && (
+          <button type="button" disabled={busy} onClick={() => leave(true)}>
+            Cancel
+          </button>
+        )}
       </header>
       <div className="opening-layout">
         <aside>
@@ -176,34 +258,52 @@ export default function OpenAccount() {
             information.
           </p>
           <ol>
-            {steps.map((title, i) => (
+            {order.map((i, n) => (
               <li
-                key={title}
+                key={steps[i]}
                 aria-current={step === i ? 'step' : undefined}
                 className={step > i ? 'done' : ''}
               >
-                <b>{step > i ? <Check size={14} /> : i + 1}</b>
-                {title}
+                <b>{step > i ? <Check size={14} /> : n + 1}</b>
+                {steps[i]}
               </li>
             ))}
           </ol>
         </aside>
-        <form onSubmit={next}>
+        <form
+          key={step}
+          onSubmit={next}
+          onChange={() => {
+            if (step !== 5) changed();
+          }}
+        >
           <div className="opening-meta">
-            <span>STEP {step + 1} / 8</span>
+            <span>
+              STEP {progress} / {order.length}
+            </span>
             <span>INR · SV001</span>
           </div>
-          <progress aria-label="Application progress" max={8} value={step + 1} />
+          <progress aria-label="Application progress" max={order.length} value={progress} />
           <h2 ref={heading} tabIndex={-1}>
             {
               [
                 'Choose your account',
                 minor ? 'Guardian details' : 'Customer details',
                 'Match your demo code',
-                minor ? 'Guardian and minor' : shared ? 'Co-owner and nominee' : 'Add a nominee',
+                minor
+                  ? 'Guardian and minor'
+                  : shared
+                    ? existing
+                      ? 'Co-owner'
+                      : 'Co-owner and nominee'
+                    : 'Add a nominee',
                 'Secure your login',
                 'Review your application',
-                account?.status === 'PENDING' ? 'Number reserved' : 'Account opened',
+                sent
+                  ? 'Invitation sent'
+                  : account?.status === 'PENDING'
+                    ? 'Number reserved'
+                    : 'Account opened',
                 'Opening your dashboard',
               ][step]
             }
@@ -229,6 +329,8 @@ export default function OpenAccount() {
                       key={p.type}
                       aria-pressed={type === p.type}
                       onClick={() => {
+                        if (type === p.type) return;
+                        changed();
                         select(p);
                         invite('');
                         nominate('');
@@ -313,7 +415,7 @@ export default function OpenAccount() {
                   />
                 </>
               )}
-              {!minor && (
+              {showNominee && (
                 <>
                   <p>
                     A nominee is recorded for practice only and has no account access. You can skip this
@@ -362,9 +464,9 @@ export default function OpenAccount() {
                 {[
                   [minor ? 'Guardian' : 'Holder', fullName],
                   ['Login', email],
-                  ['Synthetic check', 'Matched'],
+                  existing ? ['Session', 'Signed in'] : ['Synthetic check', 'Matched'],
                   ...(shared ? [[minor ? 'Minor' : 'Co-owner', partner]] : []),
-                  ...(!minor ? [['Nominee', nominee || 'None']] : []),
+                  ...(showNominee ? [['Nominee', nominee || 'None']] : []),
                   ['Opening balance', '₹0.00'],
                   ['Activation', shared ? 'After invitation acceptance' : 'On confirmation'],
                 ].map(([k, v]) => (
@@ -375,10 +477,23 @@ export default function OpenAccount() {
                 ))}
               </dl>
               <label className="agreement">
-                <input required type="checkbox" /> I confirm these details are fictional and understand this
-                is an educational simulation.
+                <input
+                  checked={accepted}
+                  onChange={(e) => accept(e.target.checked)}
+                  required
+                  type="checkbox"
+                />{' '}
+                I confirm these details are fictional and understand this is an educational simulation.
               </label>
             </>
+          )}
+          {sent && (
+            <p>
+              Awaiting acceptance.{' '}
+              <Link replace to={destination}>
+                Return to accounts
+              </Link>
+            </p>
           )}
           {account && (
             <div role="status">
@@ -389,7 +504,7 @@ export default function OpenAccount() {
                   ? 'Awaiting invitation acceptance.'
                   : 'Your simulator account is active.'}
               </p>
-              <Link to="/dashboard" replace>
+              <Link to={destination} replace>
                 Go to dashboard →
               </Link>
             </div>
@@ -406,31 +521,22 @@ export default function OpenAccount() {
               )}
             </div>
           )}
-          {!account && (
+          {!complete && (
             <div className="opening-actions">
               {step === 0 && product && <small aria-live="polite">Selected · {label}</small>}
-              {step > 0 && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    warn('');
-                    setStep(step - 1);
-                  }}
-                >
-                  Back
-                </button>
-              )}
+              <button type="button" disabled={busy} onClick={() => (position ? go(-1) : leave())}>
+                Back
+              </button>
               <button type="submit" className="btn btn-primary" disabled={busy || !product}>
                 {busy
                   ? 'Please wait…'
                   : step === 5
-                    ? 'Confirm and open'
+                    ? existing && shared
+                      ? 'Send invitation'
+                      : 'Confirm and open'
                     : step === 2
                       ? 'Verify code'
-                      : step === 0 && existing
-                        ? 'Continue in dashboard'
-                        : 'Continue'}
+                      : 'Continue'}
                 <ArrowRight size={16} />
               </button>
             </div>

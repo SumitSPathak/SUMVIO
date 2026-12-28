@@ -23,6 +23,14 @@ const commands = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('open'),
+      requestId: uuid,
+      nominee: z
+        .string()
+        .trim()
+        .min(2)
+        .max(80)
+        .regex(/^[\p{L}\p{M} .'-]+$/u)
+        .optional(),
       type: z.nativeEnum(AccountType),
       partner: z.string().email().optional(),
     })
@@ -125,7 +133,12 @@ banking.post('/', async (req, res, next) => {
     const data = await runSerializableTransaction(async (tx) => {
       const item = (kind: string, label: string, value: string) =>
         tx.item.create({ data: { userId, kind, label, value } });
-      await item('audit', c.action, 'id' in c ? c.id : '');
+      // Claim the opening ID in the same transaction as the account or invitation.
+      if (c.action === 'open')
+        await tx.item.create({
+          data: { id: c.requestId, userId, kind: 'audit', label: 'open', value: c.type },
+        });
+      else await item('audit', c.action, 'id' in c ? c.id : '');
       switch (c.action) {
         case 'respond': {
           const invite = await tx.item.findFirst({
@@ -170,6 +183,7 @@ banking.post('/', async (req, res, next) => {
         }
         case 'open': {
           const shared = ['JOINT', 'MINOR'].includes(c.type);
+          if (shared && c.nominee) fail('Nominee unavailable for shared accounts');
           if (shared !== !!c.partner) fail('Check the second holder email');
           const partner = c.partner
             ? await tx.user.findUnique({ where: { email: c.partner.toLowerCase() } })
@@ -181,7 +195,13 @@ banking.post('/', async (req, res, next) => {
             return createInvite(tx, owner, partner.id, c.type);
           }
           return tx.account.create({
-            data: { type: c.type, userId, ...terms(c.type), accountNumber: generateAccountNumber() },
+            data: {
+              type: c.type,
+              userId,
+              nominee: c.nominee,
+              ...terms(c.type),
+              accountNumber: generateAccountNumber(),
+            },
           });
         }
         case 'status': {

@@ -39,9 +39,23 @@ try {
     await page.waitForURL('**' + route, { waitUntil: 'domcontentloaded' });
   }
   await page.getByText('Open or manage').click();
-  await page.locator('.products select').first().selectOption('STUDENT');
-  await page.getByText('Review account').click();
-  await page.getByText('Confirm opening').click();
+  const advance = () => page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const back = () => page.getByRole('button', { name: 'Back', exact: true }).click();
+  async function additional(name) {
+    await page.locator('.products a').first().click();
+    await page.getByRole('button', { name }).click();
+    await advance();
+    await page.getByText('STEP 2 / 5').waitFor();
+    await back();
+    await page.locator('.opening-grid [aria-pressed=true]').waitFor();
+    await advance();
+    await page.getByText('STEP 2 / 5').waitFor();
+    await advance();
+    await page.getByRole('checkbox').check();
+    await page.getByText('Confirm and open').click();
+    await page.waitForURL('**/dashboard?tab=Accounts');
+  }
+  await additional(/Student/);
   await page.getByText('STUDENT · ACTIVE').waitFor();
   await page.setViewportSize({ width: 390, height: 850 });
   if (await page.evaluate(() => document.documentElement.scrollWidth > 390)) throw Error('Mobile overflow');
@@ -107,15 +121,27 @@ try {
   if (errors.length) throw Error('Browser errors ' + errors.join(','));
   await page.getByRole('link', { name: 'Open New Account' }).click();
   await page.waitForURL('**/open-account');
+  await page.getByRole('button', { name: /Current/ }).click();
+  await advance();
+  await page.getByLabel('Full name').waitFor();
+  await page.reload();
+  await page.waitForURL('**/open-account');
+  await back();
+  await page.waitForURL('**/login');
   await page.goto(process.env.FRONTEND_URL, { waitUntil: 'domcontentloaded' });
   await page.getByRole('link', { name: 'Open New Account' }).click();
   await page.setViewportSize({ width: 390, height: 850 });
-  const advance = () => page.getByRole('button', { name: 'Continue', exact: true }).click();
+
   await page.getByRole('button', { name: /Current/ }).click();
   if ((await page.locator('.opening-grid button').count()) !== 11) throw Error('Missing products');
   if (await page.evaluate(() => document.documentElement.scrollWidth > 390)) throw Error('Catalog overflow');
   await advance();
   await page.getByLabel('Full name').fill('Demo Customer');
+  await page.goBack();
+  await page.locator('.opening-grid [aria-pressed=true]').waitFor();
+  await advance();
+  if ((await page.getByLabel('Full name').inputValue()) !== 'Demo Customer')
+    throw Error('Back lost application data');
   const publicEmail = randomUUID() + '@example.invalid';
   await page.getByLabel('Simulator email').fill(publicEmail);
   await advance();
@@ -142,13 +168,8 @@ try {
   await page.locator('form button.btn-primary').click();
   await page.waitForURL('**/dashboard', { waitUntil: 'domcontentloaded' });
   await options.filter({ hasText: 'CURRENT' }).waitFor({ state: 'attached' });
-  await page.goto(process.env.FRONTEND_URL + '/open-account', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /Business/ }).click();
-  await page.getByText('Continue in dashboard').click();
-  const choice = page.locator('.products select').first();
-  if ((await choice.inputValue()) !== 'BUSINESS') throw Error('Dashboard lost the selected product');
-  await page.getByText('Review account').click();
-  await page.getByText('Confirm opening').click();
+  await page.getByText('Open or manage').click();
+  await additional(/Business/);
   await options.filter({ hasText: 'BUSINESS' }).waitFor({ state: 'attached' });
   if ((await options.count()) !== 2) throw Error('Additional account count mismatch');
   if (errors.length) throw Error('Browser errors ' + errors.join(','));

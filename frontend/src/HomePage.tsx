@@ -15,7 +15,7 @@ export default function HomePage() {
           <Link to="/login" className="text-link">
             Log in
           </Link>
-          <Link to="/open-account" className="btn btn-primary btn-sm">
+          <Link to="/open-account" state={{ origin: 'home' }} className="btn btn-primary btn-sm">
             Get started <ArrowUpRight size={16} />
           </Link>
         </div>
@@ -33,7 +33,7 @@ export default function HomePage() {
           A clearer view of your accounts. Thoughtful tools for everyday money management, built around you.
         </p>
         <div className="hero-actions">
-          <Link to="/open-account" className="btn btn-primary">
+          <Link to="/open-account" state={{ origin: 'home' }} className="btn btn-primary">
             Open New Account <ArrowUpRight size={17} />
           </Link>
           <Link className="text-link" to="/support">

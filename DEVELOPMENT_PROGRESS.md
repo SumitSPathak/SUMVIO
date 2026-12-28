@@ -104,3 +104,10 @@ Added a dedicated Deposits dashboard, product eligibility, calendar-based schedu
 20261228040000_deposit_schedules ran on the isolated local development and test databases only. It preserves legacy records, adds schedule and event keys and routes new term principal, earnings and fees to balanced ledger accounts. The local development override enables the API worker. Hosted processing is opt-in. Historical RD schedules were never recorded and have not been reconstructed. Existing deposits keep their legacy settlement terms.
 
 Both workspace typechecks, 19 backend tests, 3 frontend tests, both production builds and Chromium passed. Browser verification included FD/RD purchases, downloadable PDF certificates and receipts and the account-opening and transfer regression flow. No production migration, remote push or deployment performed for this upgrade.
+
+
+## 2026-12-28 · Wizard navigation and deposit verification
+
+Resumed the in-progress wizard and duplicate-opening protection after 9799400. Back preserves the in-memory draft within the flow. Reload discards the draft and unwinds stale step history. Chromium passed public and signed-in navigation, reload, repeat login, transfers and FD/RD downloads against the isolated local test database. Both builds and typechecks passed. All 21 backend and 3 frontend tests passed, including opening retries and FD maturity replay with journal balance checks.
+
+The three earlier deposit commits reached GitHub. Render is explicitly configured for the free plan. Deployment and hosted tests await Vercel, Render and isolated Neon access. No production database changes.

@@ -1,6 +1,7 @@
 services:
   - type: web
     name: sumvio-api
+    plan: free
     runtime: node
     autoDeployTrigger: "off"
     buildCommand: npm ci --include=dev && npm run db:generate --workspace backend && npm run build --workspace backend

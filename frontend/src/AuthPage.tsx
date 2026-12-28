@@ -125,7 +125,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             </button>
           </form>
           {!isRegister && (
-            <Link className="btn btn-primary btn-full" to="/open-account">
+            <Link className="btn btn-primary btn-full" to="/open-account" state={{ origin: 'login' }}>
               Open New Account <ArrowUpRight size={17} />
             </Link>
           )}

@@ -46,6 +46,14 @@ test('credentials and JWT required', async () => {
   await api.get('/api/banking/admin').set(one.auth).expect(403);
   await api.post('/api/auth/register').send({ role: 'ADMIN' }).expect(400);
 });
+test('concurrent opening retries create only one additional account', async () => {
+  const data = { action: 'open', type: 'STUDENT', requestId: uuid() };
+  const count = () => prisma.account.count({ where: { userId: one.user.id } });
+  const before = await count();
+  const attempts = await Promise.all([post('banking', data), post('banking', data)]);
+  expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(await count()).toBe(before + 1);
+});
 test('all products and permissions', async () => {
   for (const type of [
     'SAVINGS',
@@ -63,6 +71,7 @@ test('all products and permissions', async () => {
     const shared = ['JOINT', 'MINOR'].includes(type);
     let { body } = await post('banking', {
       action: 'open',
+      requestId: uuid(),
       type,
       partner: shared ? two.email : undefined,
     }).expect(200);
@@ -148,7 +157,7 @@ test('incoming notifications are private and can be dismissed', async () => {
   expect((await api.get(path).set(two.auth)).body).toEqual(r.body);
 });
 test('transfer rails enforce ownership and balance for both parties', async () => {
-  const source = (await post('banking', { action: 'open', type: 'ZERO_BALANCE' })).body;
+  const source = (await post('banking', { action: 'open', requestId: uuid(), type: 'ZERO_BALANCE' })).body;
   await post('transactions/deposit', { accountId: source.id, amount: '10' }).expect(201);
   for (const rail of ['UPI', 'NEFT', 'RTGS', 'IMPS']) {
     const data = {
@@ -184,7 +193,7 @@ function booking(accountId: string) {
   };
 }
 async function fund(type = 'SAVINGS', amount = '5000') {
-  const account = (await post('banking', { action: 'open', type }).expect(200)).body;
+  const account = (await post('banking', { action: 'open', requestId: uuid(), type }).expect(200)).body;
   await post('transactions/deposit', {
     accountId: account.id,
     amount,
@@ -328,6 +337,20 @@ test('product restrictions, salary category, savings interest and benefits', asy
   }).expect(201);
   expect(result.body.transaction.category).toBe('SALARY');
 });
+test('replaying FD maturity leaves one payout and balanced journal entries', async () => {
+  const accountId = await fund();
+  const d = (await post('deposits', { ...booking(accountId), automatic: false }).expect(200)).body;
+  const due = new Date(d.maturity);
+  await processTerm(d.id, due);
+  await processTerm(d.id, due);
+  expect(await balance(accountId)).toBe('5030.30');
+  const entries = await prisma.transaction.findMany({ where: { depositId: d.id } });
+  expect(entries).toHaveLength(2);
+  for (const { reference } of entries) {
+    const journal = await prisma.posting.aggregate({ where: { reference }, _sum: { delta: true } });
+    expect(journal._sum.delta?.toString()).toBe('0');
+  }
+});
 test('scheduler finds due RD installments and credits maturity exactly once', async () => {
   const accountId = await fund();
   await prisma.account.update({ where: { id: accountId }, data: { rate: 0 } });
@@ -375,7 +398,7 @@ test('deposit lifecycle and freeze', async () => {
   await post('transactions/withdraw', { accountId: id, amount: '1', requestId: uuid() }, two).expect(400);
 });
 test('consent, isolation, closure, CORS and input constraints', async () => {
-  const o = await post('banking', { action: 'open', type: 'STUDENT' }).expect(200);
+  const o = await post('banking', { action: 'open', requestId: uuid(), type: 'STUDENT' }).expect(200);
   await api
     .get('/api/accounts/' + o.body.id)
     .set(two.auth)

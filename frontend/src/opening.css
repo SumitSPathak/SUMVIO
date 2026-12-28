@@ -25,9 +25,9 @@
   padding: 24px 0;
   border-bottom: 1px solid #ffffff20;
 }
-.opening > header > a:last-child,
+.opening > header > button,
 .opening form a,
-.opening-actions > button:first-child:not(.btn) {
+.opening-actions > button:not(.btn) {
   color: #83def3;
   font-weight: 700;
 }

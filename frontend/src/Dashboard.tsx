@@ -1,6 +1,6 @@
 import { DepositHub } from './DepositHub';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   ArrowDownLeft,
@@ -59,8 +59,11 @@ export default function Dashboard() {
   useEffect(() => {
     if (history.state?.usr?.openingMessage) history.replaceState({ ...history.state, usr: null }, '');
   }, []);
-  const [additionalType] = useState<string | undefined>(() => history.state?.usr?.additionalType);
-  const [active, setActive] = useState(additionalType ? 'Accounts' : 'Overview');
+  const [params, setParams] = useSearchParams();
+  const active = params.get('tab') || 'Overview';
+  function setActive(tab: string) {
+    setParams(tab === 'Overview' ? {} : { tab }, { replace: true });
+  }
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Actions: deposit | withdraw | transfer | upi
@@ -608,13 +611,11 @@ export default function Dashboard() {
                 ))}
               {active === 'Accounts' && user && (
                 <Products
-                  initialType={additionalType}
                   account={account}
                   total={String(total)}
                   user={user}
                   token={token}
                   reload={load}
-                  choose={setSelected}
                   send={(v) => {
                     setToAccount(v);
                     setAction('transfer');

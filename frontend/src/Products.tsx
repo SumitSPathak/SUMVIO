@@ -1,47 +1,27 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { request, money, type Account, type User } from './shared';
 type Item = { id: string; label: string; kind: string; value: string; active: boolean; createdAt: string };
 type Admin = { users: number; accounts: number; events: Item[] };
-const types = [
-  'SAVINGS',
-  'CURRENT',
-  'SALARY',
-  'ZERO_BALANCE',
-  'STUDENT',
-  'JOINT',
-  'SENIOR_CITIZEN',
-  'MINOR',
-  'BUSINESS',
-  'NRE',
-  'NRO',
-];
 export function Products({
-  initialType,
   total,
   account: a,
   user,
   token,
   reload,
-  choose,
   send,
 }: {
-  initialType?: string;
   total: string;
   account?: Account;
   user: User;
   token: string;
   reload: () => Promise<void>;
-  choose: (v: string) => void;
   send: (v: string) => void;
 }) {
   const [items, set] = useState<Item[]>([]);
   const [admin, stats] = useState<Admin>();
   const [error, warn] = useState('');
   const [busy, lock] = useState(false);
-  const [type, select] = useState(initialType || 'SAVINGS');
-  const [partner, email] = useState('');
-  const [review, step] = useState(false);
-  const shared = ['MINOR', 'JOINT'].includes(type);
   const id = a?.id;
   useEffect(() => {
     request<{ items: Item[] }>('/banking', token)
@@ -57,17 +37,12 @@ export function Products({
     lock(true);
     warn('');
     try {
-      const result = await request<Item>('/banking', token, {
+      await request<Item>('/banking', token, {
         method: 'POST',
         body: JSON.stringify({ action, ...data }),
       });
       if (action === 'profile') sessionStorage.setItem('sumvio_user', JSON.stringify({ ...user, ...data }));
-      if (action === 'open' && !shared) choose(result.id);
-      else if (action === 'open') {
-        warn('Invitation sent. The account opens after consent.');
-        lock(false);
-        step(false);
-      } else await reload();
+      await reload();
     } catch (e) {
       warn(String(e));
       lock(false);
@@ -82,55 +57,9 @@ export function Products({
     <fieldset disabled={busy} className="lab products">
       {error && <p role="alert">{error}</p>}
       <section className="panel">
-        <h3>Open an account</h3>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!review) {
-              step(true);
-              return;
-            }
-            void run('open', { type, partner: shared ? partner : undefined });
-          }}
-        >
-          {review ? (
-            <>
-              <p>
-                Review · {user.fullName} · {type} · INR · SV001 {shared && partner}
-              </p>
-              <button type="button" onClick={() => step(false)}>
-                Back
-              </button>
-              <button>Confirm opening</button>
-            </>
-          ) : (
-            <>
-              <label>
-                Product
-                <select aria-label="Product" value={type} onChange={(e) => select(e.target.value)}>
-                  {types.map((v) => (
-                    <option key={v} value={v}>
-                      {v.replaceAll('_', ' ')}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {shared && (
-                <label>
-                  {type === 'MINOR'
-                    ? 'You are the guardian. Enter the view-only minor’s simulator email'
-                    : 'Co-owner email. Both owners can transfer and close.'}
-                  <input required type="email" value={partner} onChange={(e) => email(e.target.value)} />
-                </label>
-              )}
-              <p>
-                Use synthetic profiles only. Opening balance INR 0. Minimum after partial debits INR{' '}
-                {type === 'BUSINESS' ? 5000 : ['CURRENT', 'NRE', 'NRO'].includes(type) ? 1000 : 0}.
-              </p>
-              <button>Review account</button>
-            </>
-          )}
-        </form>
+        <Link to="/open-account" state={{ origin: 'accounts' }} className="btn btn-primary">
+          Open New Account
+        </Link>
       </section>
       {a && (
         <section className="panel">
