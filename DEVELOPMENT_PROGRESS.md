@@ -96,3 +96,11 @@ The fourth local-only migration, 20261228030000_public_opening, adds pending sta
 A repeat browser run exposed an in-flight history request that could refresh a revoked session after logout. Session changes now invalidate outstanding requests and logout waits for any ongoing refresh rotation.
 
 Final verification passed both typechecks and builds, 11 backend and 2 frontend tests, and two consecutive Chromium runs. Chromium opened only a Current Account, verified the number on the dashboard, signed back in and opened an additional Business Account. The live local catalog returned eleven products.
+
+## Product-specific deposits and scheduled settlement
+
+Added a dedicated Deposits dashboard, product eligibility, calendar-based schedules, projected and earned interest, monthly coupons, nominees, certificates, receipts and automatic instructions. Account tools now include daily interest, categorized business transactions and exports, salary tracking, student and senior benefits and simulated NRE/NRO constraints. See docs/products.md for assumptions and settings.
+
+20261228040000_deposit_schedules ran on the isolated local development and test databases only. It preserves legacy records, adds schedule and event keys and routes new term principal, earnings and fees to balanced ledger accounts. The local development override enables the API worker. Hosted processing is opt-in. Historical RD schedules were never recorded and have not been reconstructed. Existing deposits keep their legacy settlement terms.
+
+Both workspace typechecks, 19 backend tests, 3 frontend tests, both production builds and Chromium passed. Browser verification included FD/RD purchases, downloadable PDF certificates and receipts and the account-opening and transfer regression flow. No production migration, remote push or deployment performed for this upgrade.

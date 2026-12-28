@@ -15,8 +15,10 @@ All routes below use the /api prefix. Send JSON bodies. Except for health and au
 | GET | /transactions/history | Required accountId, optional zero-based page, 100 rows per page |
 | POST | /transactions/deposit, /transactions/withdraw | Simulated cash using accountId and amount |
 | POST | /transactions/transfer | fromAccountId, toAccountNumber, amount, requestId UUID, optional rail and description |
+| GET | /deposits/:accountId | Eligible products, rates, schedule, status, earned interest, closing quotes and receipts |
+| POST | /deposits | Actions quote, open, pay, close and settings. Booking requires a requestId UUID. Payment targets one numbered period |
 | GET, POST | /banking | List saved items or submit a validated action defined in backend/src/banking.ts |
 | GET, DELETE | /banking/notifications | Read recent notices or dismiss the caller's notifications |
 | GET | /banking/admin | Administrator counts and recent audit and support records |
 
-A transfer retry must reuse the same requestId. A duplicate returns HTTP 409. Check history before resubmitting. Cash and deposit-product operations have no retry key. Never automatically retry those mutations after an ambiguous response.
+A transfer retry must reuse the same requestId. A duplicate returns HTTP 409. Check history before resubmitting. Withdrawal and deposit-product booking require request IDs. Simulated cash credits accept a request ID. The UI supplies it. Installments, interest credits, settlements and renewals use unique event keys. The older banking term, pay and redeem actions are retired. Never automatically retry those mutations after an ambiguous response.

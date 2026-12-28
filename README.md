@@ -46,11 +46,19 @@ Run npm run typecheck, npm test and npm run build. Install Chromium with npx pla
 
 - Vercel uses frontend as project root with the Vite preset and dist output. vercel.json selects the workspace build, handles SPA routes and adds security headers. Enable access to workspace files outside the frontend root for the shared lockfile. Set VITE_API_URL to the HTTPS API origin followed by /api.
 - Render uses render.yaml from repository root with automatic deploys disabled. Set TRUST_PROXY_HOPS to 0 unless the service is behind exactly one verified proxy. Supply an exact FRONTEND_URL origin without a trailing slash, and Neon pooled runtime and direct migration connections with TLS. PORT comes from the host. Verify proxy topology before enabling TRUST_PROXY_HOPS=1. Use same-site custom domains for cookie compatibility and verify refresh and logout in the target browser.
-- Review the four pending migrations before authorizing any hosted database change. Render does not auto-migrate. Health returns 503 until the schema is ready. Verify CORS, sign-in and the database on staging before production.
+- Review the five pending migrations before authorizing any hosted database change. Render does not auto-migrate. Health returns 503 until the schema is ready. Verify CORS, sign-in and the database on staging before production.
 - Roles are assigned by a trusted database operator. Public registration creates customers only. Keep service credentials, .env files and test databases private.
+
+## Deposits and account tools
+
+Select a working account and open **Deposits**. Choose FD or RD, enter the amount, term and fictional base rate, then calculate before confirming the debit. Only active accounts with operating permission can fund deposits. Select automatic instructions explicitly. Manage nominees, schedules, early settlement, certificates and receipts from the portfolio.
+
+The API worker runs at startup and every minute when SIMULATOR_WORKER=true. This installation enables it in the ignored local override. The example configuration defaults to off. Leave it off for hosted environments until migration approval and staging verification. The API must be running for scheduled processing. Frozen accounts defer processing. Open Deposits and use Refresh to retrieve posted changes.
+
+See [simulated product rules](docs/products.md) for the day-count convention, rates, penalties, eligibility and treatment of older records.
 
 ## Simulation limits
 
-Rates are annual percentages copied at opening. Demand rates are informational. Term deposits earn Actual/365 simple interest per contribution at maturity, rounded to paise. Early redemption returns principal. RD installments are manual. Partial debits respect minimums and a full cash withdrawal can empty an account for closure. Cards are simulated issuance and activation records. Goals compare targets with total visible account balances. Dashboard notifications are stored per customer in PostgreSQL. Only new ledger activity creates Posting rows. Existing transactions remain intact.
+All rates and product restrictions are fictional. No external remittance, tax, identity or payment service is involved. Partial debits respect minimums and a full cash withdrawal can empty an account for closure. Cards are simulated issuance and activation records. Goals compare targets with total visible account balances. Dashboard notifications are stored per customer in PostgreSQL. Only new ledger activity creates Posting rows. Existing transactions remain intact.
 
 See DEVELOPMENT_PROGRESS.md for verification and remaining work.
