@@ -1,7 +1,7 @@
 import { terms, invite as createInvite } from './accounts/products.js';
-import { notify } from './notifications.js';
+
 import { Router } from 'express';
-import { AccountType, Prisma } from '@prisma/client';
+import { AccountType } from '@prisma/client';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { prisma } from './lib/prisma.js';
@@ -18,14 +18,6 @@ const amount = z
   .regex(/^\d{1,14}(\.\d{1,2})?$/)
   .refine((v) => Number(v) > 0);
 const rail = z.enum(['DEBIT', 'CREDIT']);
-// Actual/365 simple interest for each contribution, rounded to paise at booking.
-function projected(amount: Prisma.Decimal, rate: Prisma.Decimal, maturity: Date) {
-  return amount
-    .mul(rate)
-    .mul(Math.max(0, maturity.getTime() - Date.now()))
-    .div(365 * 86400000 * 100)
-    .toDecimalPlaces(2);
-}
 const commands = z.discriminatedUnion('action', [
   z.object({ action: z.literal('respond'), id: uuid, accept: z.boolean() }).strict(),
   z
@@ -38,17 +30,6 @@ const commands = z.discriminatedUnion('action', [
   z
     .object({ action: z.literal('status'), id: uuid, status: z.enum(['ACTIVE', 'FROZEN', 'CLOSED']) })
     .strict(),
-  z
-    .object({
-      action: z.literal('term'),
-      id: uuid,
-      kind: z.enum(['FD', 'RD']),
-      amount,
-      months: z.number().int().min(1).max(120),
-    })
-    .strict(),
-  z.object({ action: z.literal('pay'), id: uuid }).strict(),
-  z.object({ action: z.literal('redeem'), id: uuid }).strict(),
   z.object({ action: z.literal('card'), id: uuid, kind: rail }).strict(),
   z
     .object({
@@ -256,72 +237,6 @@ banking.post('/', async (req, res, next) => {
           });
           if (!account) fail('Account unavailable');
           return item(c.kind, 'SIM-' + randomUUID().slice(0, 8), account.accountNumber);
-        }
-        default: {
-          const term =
-            c.action === 'term' ? null : await tx.deposit.findFirst({ where: { id: c.id, closed: false } });
-          if (c.action !== 'term' && !term) fail('Deposit unavailable');
-          const account = await tx.account.findFirst({
-            where: { id: term?.accountId ?? c.id, status: 'ACTIVE', ...operable(userId) },
-          });
-          if (!account) fail('Account unavailable');
-          const credit = c.action === 'redeem';
-          if (c.action === 'pay' && (term?.kind !== 'RD' || term.maturity <= new Date()))
-            fail('Only open recurring deposits accept installments');
-          const amount =
-            c.action === 'term'
-              ? new Prisma.Decimal(c.amount)
-              : credit
-                ? term!.principal.plus(term!.maturity <= new Date() ? term!.interest : 0)
-                : term!.installment;
-          const balance = credit ? account.balance.plus(amount) : account.balance.minus(amount);
-          if (!credit && balance.lt(account.minimum)) fail('Insufficient balance after required minimum');
-          await tx.account.update({ where: { id: account.id }, data: { balance } });
-          await notify(tx, account, credit ? 'Deposit redeemed' : 'Deposit funded', amount);
-          await tx.transaction.create({
-            data: {
-              accountId: account.id,
-              amount,
-              balanceBefore: account.balance,
-              balanceAfter: balance,
-              type: credit ? 'DEPOSIT' : 'WITHDRAWAL',
-              description: (term?.kind ?? 'Term deposit') + ' ' + c.action,
-              reference: randomUUID(),
-            },
-          });
-          if (c.action === 'term') {
-            const maturity = new Date();
-            const day = maturity.getUTCDate();
-            maturity.setUTCDate(1);
-            maturity.setUTCMonth(maturity.getUTCMonth() + c.months);
-            maturity.setUTCDate(
-              Math.min(
-                day,
-                new Date(Date.UTC(maturity.getUTCFullYear(), maturity.getUTCMonth() + 1, 0)).getUTCDate(),
-              ),
-            );
-            const rate = new Prisma.Decimal(process.env['RATE_' + c.kind] ?? 6);
-            return tx.deposit.create({
-              data: {
-                accountId: account.id,
-                kind: c.kind,
-                principal: amount,
-                installment: amount,
-                maturity,
-                rate,
-                interest: projected(amount, rate, maturity),
-              },
-            });
-          }
-          return tx.deposit.update({
-            where: { id: c.id },
-            data: credit
-              ? { closed: true }
-              : {
-                  principal: { increment: amount },
-                  interest: { increment: projected(amount, term!.rate, term!.maturity) },
-                },
-          });
         }
       }
     });

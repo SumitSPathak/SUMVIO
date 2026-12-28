@@ -1,4 +1,5 @@
 import './env.js';
+import { deposits } from './deposits/routes.js';
 import { banking } from './banking.js';
 
 import { prisma } from './lib/prisma.js';
@@ -72,7 +73,8 @@ app.use('/api', (_req, res, next) => {
 app.get('/api/health', async (_req, res) => {
   try {
     await Promise.all([
-      prisma.deposit.findFirst({ select: { interest: true } }),
+      prisma.deposit.findFirst({ select: { interest: true, months: true } }),
+      prisma.installment.findFirst({ select: { id: true } }),
       prisma.account.findFirst({ select: { verificationId: true, invitationId: true, nominee: true } }),
     ]);
   } catch {
@@ -87,6 +89,7 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use('/api', apiRateLimiter as unknown as express.RequestHandler);
+app.use('/api/deposits', deposits);
 app.use('/api/banking', banking);
 app.use('/api/auth', authRouter);
 app.use('/api/accounts', accountRouter);

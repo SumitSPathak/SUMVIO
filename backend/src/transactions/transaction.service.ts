@@ -19,6 +19,20 @@ export class TransactionError extends Error {
   }
 }
 
+function classify(type: string, direction: 'credit' | 'debit', requested?: string) {
+  if (type === 'NRE' && direction === 'credit') {
+    if (requested !== 'OVERSEAS') throw new TransactionError('NRE requires a simulated overseas credit', 400);
+    return requested;
+  }
+  if (type === 'SALARY' && direction === 'credit' && requested === 'SALARY') return requested;
+  if (['BUSINESS', 'CURRENT'].includes(type)) {
+    if (requested && !['SALES', 'PAYROLL', 'SUPPLIES', 'SERVICES', 'OTHER'].includes(requested))
+      throw new TransactionError('Invalid business category', 400);
+    return requested ?? 'OTHER';
+  }
+  if (requested) throw new TransactionError('Category unavailable on this product', 400);
+  return type === 'NRO' && direction === 'credit' ? 'DOMESTIC' : null;
+}
 function createReference(): string {
   return `SVTX${randomBytes(12).toString('hex').toUpperCase()}`;
 }
@@ -105,7 +119,9 @@ export async function depositMoney(input: DepositInput, userId: string) {
     const transaction = await tx.transaction.create({
       data: {
         reference,
+        requestId: input.requestId,
         type: 'DEPOSIT',
+        category: classify(account.type, 'credit', input.category),
         amount,
         balanceBefore: before,
         balanceAfter: after,
@@ -163,7 +179,9 @@ export async function withdrawMoney(input: WithdrawalInput, userId: string) {
     const transaction = await tx.transaction.create({
       data: {
         reference,
+        requestId: input.requestId,
         type: 'WITHDRAWAL',
+        category: classify(account.type, 'debit', input.category),
         amount,
         balanceBefore: before,
         balanceAfter: after,
@@ -213,6 +231,8 @@ export async function transferMoney(input: TransferInput, userId: string) {
       throw new TransactionError('Receiver account not found or inactive', 404);
     }
 
+    if (receiver.type === 'NRE' && sender.type !== 'NRE')
+      throw new TransactionError('Only simulated NRE transfers can credit an NRE account', 400);
     if (sender.id === receiver.id) {
       throw new TransactionError('Cannot transfer to the same account', 400);
     }
@@ -250,6 +270,7 @@ export async function transferMoney(input: TransferInput, userId: string) {
         {
           reference,
           type: 'TRANSFER_OUT',
+          category: classify(sender.type, 'debit', input.category),
           requestId: input.requestId,
           amount,
           balanceBefore: senderBefore,
@@ -263,6 +284,7 @@ export async function transferMoney(input: TransferInput, userId: string) {
         {
           reference,
           type: 'TRANSFER_IN',
+          category: ['BUSINESS', 'CURRENT'].includes(receiver.type) ? 'RECEIPT' : null,
           amount,
           balanceBefore: receiverBefore,
           balanceAfter: receiverAfter,

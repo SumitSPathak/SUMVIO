@@ -44,12 +44,18 @@ model Account {
   deposits       Deposit[]
   user           User          @relation(fields: [userId], references: [id])
   transactions   Transaction[]
+  interestFrom   DateTime      @default(now())
+  interestCarry  Decimal       @default(0) @db.Decimal(14, 10)
 
   @@index([userId, status])
 }
 
 model Transaction {
   id            String          @id @default(uuid()) @db.Uuid
+  depositId     String?         @db.Uuid
+  deposit       Deposit?        @relation(fields: [depositId], references: [id])
+  eventKey      String?         @unique
+  category      String?
   requestId     String?         @unique @db.Uuid
   reference     String          @db.VarChar(40)
   type          TransactionType
@@ -101,18 +107,48 @@ model Session {
   expires DateTime
 }
 
+model Installment {
+  id        String    @id @default(uuid()) @db.Uuid
+  depositId String    @db.Uuid
+  deposit   Deposit   @relation(fields: [depositId], references: [id])
+  period    Int
+  due       DateTime
+  paidAt    DateTime?
+  fee       Decimal   @default(0) @db.Decimal(19, 2)
+
+  @@unique([depositId, period])
+  @@index([due, paidAt])
+}
+
 model Deposit {
-  id          String   @id @default(uuid()) @db.Uuid
-  accountId   String   @db.Uuid
-  account     Account  @relation(fields: [accountId], references: [id])
-  kind        String
-  principal   Decimal  @db.Decimal(19, 2)
-  interest    Decimal  @default(0) @db.Decimal(19, 2)
-  installment Decimal  @db.Decimal(19, 2)
-  rate        Decimal  @db.Decimal(5, 2)
-  maturity    DateTime
-  createdAt   DateTime @default(now())
-  closed      Boolean  @default(false)
+  months       Int           @default(0)
+  payout       String        @default("CUMULATIVE")
+  nominee      String?       @db.VarChar(80)
+  penalty      Decimal       @default(0) @db.Decimal(5, 2)
+  lateFee      Decimal       @default(0) @db.Decimal(19, 2)
+  graceDays    Int           @default(0)
+  automatic    Boolean       @default(false)
+  authorizedBy String?       @db.Uuid
+  renewedFrom  String?       @unique @db.Uuid
+  settledAt    DateTime?
+  outcome      String?
+  paidInterest Decimal       @default(0) @db.Decimal(19, 2)
+  periodsPaid  Int           @default(0)
+  schedule     Installment[]
+  entries      Transaction[]
+  id           String        @id @default(uuid()) @db.Uuid
+  accountId    String        @db.Uuid
+  account      Account       @relation(fields: [accountId], references: [id])
+  kind         String
+  principal    Decimal       @db.Decimal(19, 2)
+  interest     Decimal       @default(0) @db.Decimal(19, 2)
+  installment  Decimal       @db.Decimal(19, 2)
+  rate         Decimal       @db.Decimal(5, 2)
+  maturity     DateTime
+  createdAt    DateTime      @default(now())
+  closed       Boolean       @default(false)
+
+  @@index([closed, maturity])
 }
 
 model Item {

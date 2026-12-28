@@ -1,4 +1,5 @@
 import './env.js';
+import { startWorker } from './deposits/service.js';
 import { app } from './app.js';
 
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000);
@@ -17,5 +18,6 @@ if (
 )
   throw Error('Configure HTTPS frontend origins for production');
 app.listen(port, process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1', () => {
+  if (process.env.SIMULATOR_WORKER === 'true') startWorker();
   console.log(`SUMVIO API listening on http://localhost:${port}`);
 });

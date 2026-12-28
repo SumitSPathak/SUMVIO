@@ -11,10 +11,15 @@ const accountIdSchema = z.string().uuid();
 
 const descriptionSchema = z.string().trim().max(255, 'Description cannot exceed 255 characters').optional();
 
+const category = z
+  .enum(['SALARY', 'OVERSEAS', 'SALES', 'SUPPLIES', 'PAYROLL', 'SERVICES', 'OTHER'])
+  .optional();
 export const depositSchema = z
   .object({
     accountId: accountIdSchema,
+    requestId: z.string().uuid().optional(),
     amount: amountSchema,
+    category,
     description: descriptionSchema,
   })
   .strict();
@@ -22,7 +27,9 @@ export const depositSchema = z
 export const withdrawalSchema = z
   .object({
     accountId: accountIdSchema,
+    requestId: z.string().uuid(),
     amount: amountSchema,
+    category,
     description: descriptionSchema,
   })
   .strict();
@@ -38,6 +45,7 @@ export const transferSchema = z
       .toUpperCase()
       .regex(/^[A-Z0-9]{5,24}$/, 'Invalid recipient account number'),
     amount: amountSchema,
+    category,
     description: descriptionSchema,
   })
   .strict();
