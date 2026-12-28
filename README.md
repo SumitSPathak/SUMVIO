@@ -1,69 +1,48 @@
 # SUMVIO — Smart Digital Finance
 
-**Your Money. Your Future.**
+Developed by Sumit Pathak. Educational banking simulation only. Use fictional names, example.invalid addresses and synthetic phone numbers. No external payments or identity verification.
 
-SUMVIO is a full-stack **banking simulation** project for learning, portfolio demonstrations, and technical interviews. It is not a licensed bank, payment provider, or real-money financial service. It does not connect to payment rails or hold deposits.
+## Features and architecture
 
-## Phase 1 status
+SUMVIO uses npm workspaces. The React application lazy-loads the home, authentication, support and dashboard routes. The browser talks to an Express API through the development proxy or a configured HTTPS endpoint. Prisma manages PostgreSQL storage. No browser code needs database credentials.
 
-This repository contains the initial monorepo structure, frontend and backend application entry points, shared development scripts, Prisma schema foundation, environment template, and architecture documentation.
+- Savings, current, salary, zero balance, student, joint, senior citizen, minor, business, NRE and NRO accounts share the INR ledger. Opening a joint or minor account requires an accepted invitation.
+- Fixed and recurring deposits track principal, maturity and projected interest separately. Customers can freeze, unfreeze and close eligible accounts.
+- Internal, NEFT, RTGS, IMPS and UPI transfers use the same simulated settlement service. A transfer request UUID prevents repeat posting. Each commit updates both accounts, creates matching entries and records notifications and audit data.
+- Customers can manage beneficiaries, simulated cards, savings targets, profile details and tickets. Statements support CSV and PDF, and receipts support PDF. Administrators can review counts, tickets and recent audit events.
+- Authentication uses bcrypt, 15-minute access tokens, session checks on protected requests and rotating refresh cookies. PostgreSQL enforces entry arithmetic, balanced postings and append-only ledger rows. See [database notes](docs/database.md), [API routes](docs/api.md) and [testing](docs/testing.md).
 
-Database migrations, authentication, and banking features are subsequent phases and are not claimed as complete.
+## Development
 
-## Stack
+Use Node 22.12+ and PostgreSQL 15+. Run commands from the directory containing this README. Install with npm ci and run npm run db:generate --workspace backend.
 
-- Frontend: React, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS
-- Backend: Node.js, Express, TypeScript, Zod, Helmet
-- Database: PostgreSQL, Prisma
-- Tests: Vitest, Supertest (to be expanded in later phases)
+Copy .env.example into .env.local and replace the placeholders. The API loads process variables first, then .env.local and .env from the repository root. Vite reads VITE_API_URL at build time. Keep /api for the development proxy. Use the same hostname for the browser and allowed origin. Refresh uses a rotating opaque cookie with only a digest stored on the server.
 
-## Prerequisites
+Prepare separate development and test databases. Integration tests require a loopback database named sumvio_test with no URL query string. Run Prisma migrate deploy with --schema backend/prisma/schema.prisma for each database using explicit DATABASE_URL and DIRECT_URL process variables pointing to that same database. Prisma CLI may read .env instead of .env.local. Never use reset. For the isolated installation on port 55438 only, node backend/local-db.cjs applies pending migrations to sumvio_dev and sumvio_test from .env.local after checking the targets.
 
-- Node.js 20.19+ or 22.12+
-- npm 10+
-- PostgreSQL 15+
+Run npm run dev and open http://localhost:5173. Check http://localhost:5173/api/health and http://127.0.0.1:4000/api/health. Register a synthetic profile, log in and use Deposit to create simulated funds. Open or manage shows products, invitations, cards, goals, beneficiaries and support history. For UPI append @sumvio to an existing simulator account number. All rails use the internal ledger. Joint holders can each operate and close the account. The guardian initiates a minor account and its invited user has view access only.
 
-## Setup
+### Restart this Windows installation
 
-1. Copy `.env.example` to `.env` and configure PostgreSQL and strong random JWT secrets.
-2. Install dependencies from the repository root:
+The isolated PostgreSQL cluster is in the parent folder pgdata. It listens on loopback port 55438 and runs separately from the existing Windows PostgreSQL service. After a reboot run the following from the repository root in PowerShell before npm run dev.
 
-   ```bash
-   npm install
-   ```
+    & 'C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe' -D ..\pgdata -l ..\postgres.log -o '-p 55438 -h 127.0.0.1' start
 
-3. Generate Prisma Client:
+Keep the parent directory private. Only the nested SUMVIO-main repository belongs in Git. Preserve .env.local locally because it contains the generated cluster credentials. Removing that override can switch the API back to the hosted database.
 
-   ```bash
-   npm run db:generate --workspace backend
-   ```
+## Verification
 
-4. Start both applications:
+Run npm run typecheck, npm test and npm run build. Install Chromium with npx playwright install chromium or set CHROMIUM_PATH to an installed headless executable. Run npm run test:browser after building. The browser harness requires the local port 55438 test configuration. Tests create unique synthetic records in the test database and retain them. Do not expose that database as a live service.
 
-   ```bash
-   npm run dev
-   ```
+## Deployment preparation
 
-Frontend: http://localhost:5173  
-Backend health: http://localhost:4000/api/health
+- Vercel uses frontend as project root with the Vite preset and dist output. vercel.json selects the workspace build, handles SPA routes and adds security headers. Enable access to workspace files outside the frontend root for the shared lockfile. Set VITE_API_URL to the HTTPS API origin followed by /api.
+- Render uses render.yaml from repository root with automatic deploys disabled. Set TRUST_PROXY_HOPS to 0 unless the service is behind exactly one verified proxy. Supply an exact FRONTEND_URL origin without a trailing slash, and Neon pooled runtime and direct migration connections with TLS. PORT comes from the host. Verify proxy topology before enabling TRUST_PROXY_HOPS=1. Use same-site custom domains for cookie compatibility and verify refresh and logout in the target browser.
+- Review the three pending migrations before authorizing any hosted database change. Render does not auto-migrate. Health returns 503 until the schema is ready. Verify CORS, sign-in and the database on staging before production.
+- Roles are assigned by a trusted database operator. Public registration creates customers only. Keep service credentials, .env files and test databases private.
 
-## Useful commands
+## Simulation limits
 
-```bash
-npm run typecheck
-npm run build
-npm run test
-npm run db:generate --workspace backend
-npm run db:migrate --workspace backend
-npm run db:seed --workspace backend
-```
+Rates are annual percentages copied at opening. Demand rates are informational. Term deposits earn Actual/365 simple interest per contribution at maturity, rounded to paise. Early redemption returns principal. RD installments are manual. Partial debits respect minimums and a full cash withdrawal can empty an account for closure. Cards are simulated issuance and activation records. Goals compare targets with total visible account balances. Dashboard notifications are stored per customer in PostgreSQL. Only new ledger activity creates Posting rows. Existing transactions remain intact.
 
-Database commands require a configured PostgreSQL database. Do not run migrations against a production database until reviewed.
-
-## Environment
-
-The backend reads environment variables from the repository root `.env`. Never commit `.env` or real credentials. See `.env.example`.
-
-## Project status
-
-See [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) for an honest phase-by-phase status and next steps.
+See DEVELOPMENT_PROGRESS.md for verification and remaining work.

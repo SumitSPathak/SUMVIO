@@ -16,7 +16,7 @@ Browser → React frontend → `/api` HTTP client → Express API → Prisma Cli
 1. The browser never connects directly to PostgreSQL.
 2. All monetary operations are server-side.
 3. Monetary values use PostgreSQL `DECIMAL` / Prisma `Decimal`, never binary floating-point.
-4. Financial mutations must be atomic and idempotent.
+4. Financial mutations are atomic. Transfers use request IDs. Other financial actions require reconciliation before retry.
 5. Every customer-owned query must enforce authenticated ownership.
 6. Posted ledger entries are append-only; corrections use reversal entries.
 7. SUMVIO is a simulation and must not process real funds.

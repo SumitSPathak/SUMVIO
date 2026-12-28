@@ -1,23 +1,88 @@
-# SUMVIO Development Progress
+# SUMVIO development progress
 
-## Phase 1 — Architecture and environment scaffold
+## 2026-12-28 · Local verification
 
-- [x] Monorepo structure created.
-- [x] React + TypeScript + Vite frontend scaffold created.
-- [x] Express + TypeScript backend scaffold created.
-- [x] Prisma schema foundation created.
-- [x] Environment variable templates created.
-- [x] Root development/build/typecheck/test scripts created.
-- [x] Architecture documentation created.
-- [x] Initial SUMVIO-branded landing page and route placeholders created.
-- [ ] Dependencies installed in this execution environment (npm install timed out).
-- [ ] Typecheck/build/test commands executed.
-- [ ] PostgreSQL connection configured and verified.
+Vite was listening on 5173 while no process listened on 4000. Both the original and a newly started tsx watch process stalled with no API socket. Direct Node startup with the tsx import worked. The old UI bypassed the proxy. Vite now uses /api and the API explicitly loads root configuration. The precise internal watcher failure was not determined. Original Prisma connectivity to Neon and the two existing migrations were verified read-only.
 
-## Not yet implemented
+Restored the main branch and origin/main at 1ea20a8 from GitHub without checking out over local files. No push, reset, deployment, hosted schema change or production registration. A separate password-protected loopback PostgreSQL 18 cluster holds development and test databases. The existing root .env is untouched. The local override is ignored by Git.
 
-Authentication, customer dashboard, accounts, transfers, ledger, beneficiaries, cards, bills, savings, budgets, analytics, AI assistant, notifications, admin portal, and end-to-end browser tests.
+## Delivered
 
-## Important limitations
+- Registration, password checks, short-lived JWTs, rotating HttpOnly refresh cookies, server-side revocation, current role checks, JSON errors, CORS and database-aware health.
+- Eleven INR products, invitation consent for joint and minor accounts, guardian-only operation, account selection, freeze, unfreeze and zero-balance closure. Separate FD and RD records, manual contributions, projected interest and redemption.
+- Internal simulated transfer rails with UUID deduplication, serializable writes, paired transactions and deferred PostgreSQL ledger checks. Minimums on partial debits. Posting history starts at migration time.
+- Customer dashboards, transaction filters, page controls, statements, receipts, notifications, beneficiary records, cards, goals, profile, support tickets, admin counts and recent audit events. Dashboard theme switch, mobile navigation, activity chart and owner credit.
+- Three additive migrations applied locally after existing history. 20261228000000_simulation adds products, sessions, deposits, items, postings, constraints and triggers. 20261228010000_term_interest adds projected interest. 20261228020000_ledger_guards prevents updates and deletes on posted entries and validates transfer pairs at commit.
+- Render blueprint, existing Vercel SPA configuration and Neon deployment instructions. Production migration and deployment require separate authorization and verification.
 
-No pre-existing SUMVIO source repository was mounted in this session. This is a new Phase 1 scaffold; it does not modify or recover the separate Lovable/Bolt projects. No external database credentials were supplied. Dependency installation timed out, so no build or test result is claimed.
+## Evidence
+
+Both TypeScript checks passed. npm test passed 10 backend and 2 frontend tests. npm run build passed both workspaces with no chunk-size warning. npm run dev started both services. Direct and proxied health returned 200. Headless Chromium passed synthetic registration, login, opening a student account, a deposit, CSV and PDF downloads, NEFT transfer, both ledger entries, both resulting balances and logout. No horizontal overflow observed on the account screen at 390px.
+
+## Remaining limitations
+
+Rates on ordinary accounts are informational. RD payments require manual action. Card issuance and activation do not implement card purchases or credit underwriting. Goals track total balance without reserving money. Account types use simulated rules without identity or age verification. The dashboard loads history in batches before filtering and paginating locally. The theme switch covers the dashboard. Browser coverage is a smoke test. No production security certification, load testing, hosted cookie verification or deployment was performed. See README for local restart instructions.
+
+
+## Deployment readiness review
+
+- Split the browser routes and explicitly selected the production React runtime before loading the root environment. Output JavaScript fell from 1,087,173 to 764,471 bytes across all chunks. The largest chunk is 235 kB. PDF code remains on demand.
+- Validated synthetic student account funding of INR 125.35 and transfer of INR 20.15 to savings. Chromium confirmed balances of INR 105.20 and INR 20.15.
+- Reviewed all five migrations. The original two remain unchanged. The three additions ran on loopback development and test databases only. See docs/database.md for rollout checks.
+- Scanned repository candidates, prior Git blobs and production JavaScript for local secret matches and common credential and personal contact patterns. Removed the legacy personal support contacts from current source. They remain in earlier history. The old environment example contained localhost placeholders.
+- Reviewed Render settings, Vercel routing and deployment headers, and Neon runtime versus migration configuration. Validate the hosted origin, cookie behavior, proxy hop count and staging migration before production. Approval is pending for remote changes.
+
+## Files changed relative to origin/main
+
+- .env.example
+- .gitignore
+- DEVELOPMENT_PROGRESS.md
+- README.md
+- backend/.env.example
+- backend/package.json
+- backend/prisma/schema.prisma
+- backend/src/accounts/account.controller.ts
+- backend/src/accounts/account.routes.ts
+- backend/src/accounts/account.service.ts
+- backend/src/app.ts
+- backend/src/auth/auth.controller.ts
+- backend/src/auth/auth.middleware.ts
+- backend/src/auth/auth.routes.ts
+- backend/src/auth/auth.schemas.ts
+- backend/src/auth/auth.service.ts
+- backend/src/server.ts
+- backend/src/transactions/transaction.controller.ts
+- backend/src/transactions/transaction.routes.ts
+- backend/src/transactions/transaction.schemas.ts
+- backend/src/transactions/transaction.service.ts
+- docs/api.md
+- docs/architecture.md
+- docs/database.md
+- docs/testing.md
+- frontend/package.json
+- frontend/src/App.tsx
+- frontend/src/main.tsx
+- frontend/src/styles.css
+- frontend/vercel.json
+- frontend/vite.config.ts
+- package-lock.json
+- package.json
+- backend/bank.test.ts
+- backend/browser.mjs
+- backend/local-db.cjs
+- backend/prisma/migrations/20261228000000_simulation/migration.sql
+- backend/prisma/migrations/20261228010000_term_interest/migration.sql
+- backend/prisma/migrations/20261228020000_ledger_guards/migration.sql
+- backend/src/banking.ts
+- backend/src/env.ts
+- backend/src/notifications.ts
+- frontend/build.mjs
+- frontend/src/AuthPage.tsx
+- frontend/src/CustomerCarePage.tsx
+- frontend/src/Dashboard.tsx
+- frontend/src/HomePage.tsx
+- frontend/src/Products.tsx
+- frontend/src/shared.tsx
+- frontend/src/statement.test.ts
+- frontend/src/statement.ts
+- render.yaml

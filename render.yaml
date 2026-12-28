@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: sumvio-api
+    runtime: node
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run db:generate --workspace backend && npm run build --workspace backend
+    startCommand: node backend/dist/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: TRUST_PROXY_HOPS
+        sync: false
+      - key: NODE_ENV
+        value: production
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false

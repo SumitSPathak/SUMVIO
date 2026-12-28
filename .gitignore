@@ -12,3 +12,20 @@ dist/
 .DS_Store
 
 *.tsbuildinfo
+
+# Local PostgreSQL clusters and exports
+pgdata/
+pg_wal/
+pg_tblspc/
+PG_VERSION
+pgpw
+*.dump
+*.backup
+*.sql.gz
+*.pem
+*.key
+*.p12
+*.csv
+*.pdf
+playwright-report/
+test-results/
