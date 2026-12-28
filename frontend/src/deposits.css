@@ -1,0 +1,238 @@
+.vault {
+  --surface: #101e31;
+  --line: #2b425d;
+  --ink: #edf6ff;
+  --muted: #a1bad4;
+  --mint: #72e5d0;
+  margin-top: 30px;
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.light .vault {
+  --surface: white;
+  --line: #cbdce8;
+  --ink: #12304d;
+  --muted: #456385;
+  --mint: #006d68;
+}
+.vault-title,
+.vault-card header,
+.vault-line,
+.vault dl div,
+.vault-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vault-title > div > span,
+.vault-card header span {
+  letter-spacing: 0.11em;
+  font-size: 11px;
+  color: var(--mint);
+  font-weight: 700;
+}
+.vault h2 {
+  font:
+    800 34px Manrope,
+    sans-serif;
+  letter-spacing: -0.04em;
+  margin: 8px 0;
+}
+.vault h3 {
+  font:
+    700 18px Manrope,
+    sans-serif;
+  margin: 15px 0;
+}
+.vault p,
+.vault dt,
+.vault-metrics div {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin: 6px 0 12px;
+}
+.vault button,
+.vault input,
+.vault select {
+  font: inherit;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 13px;
+  min-width: 0;
+  max-width: 100%;
+}
+.vault button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.vault button:hover,
+.vault button[aria-pressed='true'] {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.vault button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.vault-book,
+.vault-card {
+  background: var(--surface);
+  margin: 20px 0;
+  padding: clamp(15px, 3vw, 26px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  min-width: 0;
+  box-shadow: 0 16px 36px #00112412;
+}
+.vault-book {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 22px;
+}
+.vault-tabs button {
+  flex: 1 1 140px;
+}
+.vault-book aside {
+  padding: 24px;
+  border-radius: 15px;
+  background:
+    radial-gradient(ellipse at 95% 0, #1b676e, transparent 65%), linear-gradient(130deg, #143356, #0c2036);
+  color: white;
+}
+.vault-book aside p,
+.vault-book aside dt {
+  color: #c2d7ed;
+}
+.vault-book aside strong {
+  font:
+    800 26px Manrope,
+    sans-serif;
+  color: #83f3de;
+}
+.vault-book aside svg {
+  color: #83f3de;
+}
+.vault dl div,
+.vault-line {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.vault dt {
+  margin: 0;
+}
+.vault-inputs,
+.vault-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.vault label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.vault .vault-check {
+  display: flex;
+  align-items: center;
+  margin: 15px 0;
+}
+.vault-check input {
+  accent-color: #36bfae;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.vault button.vault-go {
+  width: 100%;
+  background: linear-gradient(110deg, #86baff, #5be4d3);
+  color: #061523;
+  padding: 14px;
+}
+.vault-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.vault-metrics strong {
+  display: block;
+  font-size: 19px;
+  color: var(--ink);
+}
+.vault-card header b {
+  color: var(--mint);
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  font-size: 11px;
+}
+.vault-card progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #58dfc0;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.vault details {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  max-height: 370px;
+  overflow: auto;
+}
+.vault summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--mint);
+}
+.vault details form {
+  padding-top: 16px;
+}
+.vault [role='alert'] {
+  position: sticky;
+  top: 12px;
+  background: #612b3b;
+  color: white;
+  border-radius: 12px;
+  padding: 14px;
+  z-index: 2;
+}
+@media (max-width: 1000px) {
+  .vault-book {
+    grid-template-columns: 100%;
+  }
+}
+@media (max-width: 580px) {
+  .vault-inputs,
+  .vault-metrics {
+    grid-template-columns: 100%;
+    gap: 8px;
+  }
+  .vault-metrics div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0;
+    flex-wrap: wrap;
+  }
+  .vault-metrics strong {
+    font-size: 16px;
+  }
+  .vault-book aside {
+    padding: 16px;
+  }
+  .vault .vault-line button {
+    width: 100%;
+  }
+  .lab select {
+    min-width: 0;
+  }
+}

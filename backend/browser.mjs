@@ -73,6 +73,35 @@ try {
   await page.locator('.account-row').filter({ hasText: 'SAVINGS' }).filter({ hasText: '20.15' }).waitFor();
   await page.locator('.account-row').filter({ hasText: 'STUDENT' }).filter({ hasText: '105.20' }).waitFor();
   console.log('NEFT balances and both entries verified');
+  await page.getByRole('button', { name: 'Deposits', exact: true }).click();
+  for (const kind of ['FD', 'RD']) {
+    await page.getByRole('button', { name: kind === 'FD' ? 'Fixed deposit' : 'Recurring deposit' }).click();
+    await page.getByLabel(kind === 'FD' ? 'Principal (INR)' : 'Monthly installment (INR)').fill('5');
+    await page.getByLabel('Tenure in months').fill('6');
+    if (kind === 'RD') await page.getByText('Authorize monthly simulated debits').click();
+    await page.getByText('Calculate maturity').click();
+    await page.getByText('Confirm ' + kind, { exact: false }).click();
+    const card = page.locator('.vault-card').filter({ hasText: kind + ' /' });
+    await card.waitFor();
+    const [certificate] = await Promise.all([
+      page.waitForEvent('download'),
+      card.getByText(kind + ' certificate').click(),
+    ]);
+    if ((await certificate.failure()) || !certificate.suggestedFilename().endsWith('.pdf'))
+      throw Error('Certificate failed');
+    await card.locator('summary').filter({ hasText: 'Receipts' }).click();
+    const [receipt] = await Promise.all([
+      page.waitForEvent('download'),
+      card.locator('details[open] button').first().click(),
+    ]);
+    if (await receipt.failure()) throw Error('Receipt failed');
+    console.log(kind, 'booked, certificate and receipt downloaded');
+  }
+  await page.setViewportSize({ width: 390, height: 850 });
+  if (await page.evaluate(() => document.documentElement.scrollWidth > 390))
+    throw Error('Deposit dashboard overflow');
+  await page.setViewportSize({ width: 1280, height: 850 });
+
   await page.locator('.logout-link').click();
   await page.waitForURL('**/login', { waitUntil: 'domcontentloaded' });
   if (errors.length) throw Error('Browser errors ' + errors.join(','));

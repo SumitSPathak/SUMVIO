@@ -12,15 +12,7 @@ export type Account = {
   branch: string;
   minimum: string;
   rate: string;
-  deposits: {
-    kind: string;
-    id: string;
-    principal: string;
-    interest: string;
-    rate: string;
-    maturity: string;
-    closed: boolean;
-  }[];
+
   id: string;
   accountNumber: string;
   type: string;
@@ -30,6 +22,7 @@ export type Account = {
   createdAt: string;
 };
 export type Transaction = {
+  category?: string | null;
   id: string;
   reference: string;
   type: string;

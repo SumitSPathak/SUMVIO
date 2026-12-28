@@ -1,14 +1,22 @@
 export type Entry = {
+  category?: string | null;
   reference: string;
   type: string;
   amount: string;
   balanceAfter: string;
   createdAt: string;
 };
+export function totalAmount(entries: Entry[]) {
+  const total = entries.reduce((n, t) => {
+    const [major, minor = ''] = t.amount.split('.');
+    return n + BigInt(major) * 100n + BigInt(minor.padEnd(2, '0'));
+  }, 0n);
+  return String(total / 100n) + '.' + String(total % 100n).padStart(2, '0');
+}
 export function rows(entries: Entry[]) {
   return [
-    ['Date UTC', 'Reference', 'Type', 'Amount INR', 'Balance INR'],
-    ...entries.map((t) => [t.createdAt, t.reference, t.type, t.amount, t.balanceAfter]),
+    ['Date UTC', 'Reference', 'Type', 'Category', 'Amount INR', 'Balance INR'],
+    ...entries.map((t) => [t.createdAt, t.reference, t.type, t.category || '', t.amount, t.balanceAfter]),
   ];
 }
 export function csv(entries: Entry[]) {
@@ -33,7 +41,7 @@ export async function download(account: string, entries: Entry[], format: 'csv' 
       );
       [lines[0], ...lines.slice(i, i + 38)].forEach((line, j) =>
         line.forEach((cell, k) =>
-          page.drawText(cell, { x: [24, 165, 400, 510, 665][k], y: 530 - j * 13, size: 9 }),
+          page.drawText(cell, { x: [20, 150, 351, 440, 535, 675][k], y: 530 - j * 13, size: 8 }),
         ),
       );
     }

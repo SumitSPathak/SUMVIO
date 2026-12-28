@@ -1,3 +1,4 @@
+import { DepositHub } from './DepositHub';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -42,7 +43,7 @@ import {
   SupportForm,
 } from './shared';
 import { Products } from './Products';
-import { download } from './statement';
+import { download, totalAmount } from './statement';
 export default function Dashboard() {
   const navigate = useNavigate();
   const token = sessionStorage.getItem('sumvio_token') || '';
@@ -64,6 +65,12 @@ export default function Dashboard() {
 
   // Actions: deposit | withdraw | transfer | upi
   const [action, setAction] = useState<'deposit' | 'withdraw' | 'transfer' | 'upi' | null>(null);
+  const [category, setCategory] = useState('OTHER');
+  const [categoryFilter, filterCategory] = useState('');
+  useEffect(() => {
+    setCategory('OTHER');
+    filterCategory('');
+  }, [selected]);
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [page, setPage] = useState(0);
@@ -148,6 +155,14 @@ export default function Dashboard() {
   }, [token, navigate, selected]);
 
   const account = accounts.find((a) => a.id === selected) || accounts[0];
+  const business = ['BUSINESS', 'CURRENT'].includes(account?.type);
+  const categoryValue = business
+    ? category
+    : action === 'deposit' && account?.type === 'NRE'
+      ? 'OVERSEAS'
+      : action === 'deposit' && account?.type === 'SALARY' && category === 'SALARY'
+        ? 'SALARY'
+        : undefined;
   const total = useMemo(() => sumBalances(accounts), [accounts]);
 
   const filteredTransactions = useMemo(() => {
@@ -161,11 +176,11 @@ export default function Dashboard() {
         dateFilter === 'ALL' ||
         (dateFilter === '7D' && age <= 7 * 86400000) ||
         (dateFilter === '30D' && age <= 30 * 86400000);
-      return matchesText && matchesType && matchesDate;
+      return matchesText && matchesType && matchesDate && (!categoryFilter || t.category === categoryFilter);
     });
-  }, [transactions, searchText, typeFilter, dateFilter]);
+  }, [transactions, searchText, typeFilter, dateFilter, categoryFilter]);
 
-  useEffect(() => setPage(0), [selected, searchText, typeFilter, dateFilter]);
+  useEffect(() => setPage(0), [selected, searchText, typeFilter, dateFilter, categoryFilter]);
   async function clearNotifications() {
     try {
       await request('/banking/notifications', token, { method: 'DELETE' });
@@ -187,6 +202,7 @@ export default function Dashboard() {
           method: 'POST',
           body: JSON.stringify({
             fromAccountId: account.id,
+            category: categoryValue,
             toAccountNumber: cleanUpi.split('@')[0],
             rail: 'UPI',
             requestId: key.current,
@@ -220,11 +236,12 @@ export default function Dashboard() {
               rail,
               requestId: key.current,
               fromAccountId: account.id,
+              category: categoryValue,
               toAccountNumber: toAccount.trim(),
               amount,
               description,
             }
-          : { accountId: account.id, amount, description };
+          : { accountId: account.id, amount, description, category: categoryValue, requestId: key.current };
       const endpoint =
         action === 'deposit'
           ? '/transactions/deposit'
@@ -268,6 +285,7 @@ export default function Dashboard() {
   const navItems = [
     { label: 'Overview', icon: Home },
     { label: 'Transactions', icon: Activity },
+    { label: 'Deposits', icon: Landmark },
     { label: 'Accounts', icon: CreditCard },
     { label: 'Profile', icon: UserRound },
     { label: 'Customer Care', icon: CircleHelp },
@@ -484,7 +502,27 @@ export default function Dashboard() {
                     <div className="section-heading">
                       <div>
                         <h3>Quick actions</h3>
-                        <p>Manage your demo account &amp; UPI</p>
+                        <p>
+                          {
+                            {
+                              SAVINGS: 'Daily closing-balance interest',
+                              CURRENT: 'Tag trading activity and export statements',
+                              SALARY: 'Record pay separately from other credits',
+                              ZERO_BALANCE: 'No minimum balance',
+                              STUDENT: 'Student term bonus and reduced late fee',
+                              JOINT: 'Each consenting owner can operate this account',
+                              MINOR: 'Guardian operated · minor has view-only access',
+                              SENIOR_CITIZEN: 'Senior term rate bonus',
+                              BUSINESS: 'Categorize receipts and expenses for business statements',
+                              NRE: 'Overseas simulator credits · FD from 12 months',
+                              NRO: 'Domestic income credits · no transfers into NRE',
+                            }[account?.type as string]
+                          }{' '}
+                          · {money(account?.minimum || '0')} minimum
+                        </p>
+                        <button className="subtle-button" onClick={() => setActive('Deposits')}>
+                          Explore term deposits →
+                        </button>
                       </div>
                     </div>
                     <fieldset
@@ -507,7 +545,15 @@ export default function Dashboard() {
                           <ArrowDownLeft />
                         </span>
                         <b>Deposit</b>
-                        <small>Add demo funds</small>
+                        <small>
+                          {account?.type === 'NRE'
+                            ? 'Overseas credit'
+                            : account?.type === 'SALARY'
+                              ? 'Record pay or deposit'
+                              : account?.type === 'NRO'
+                                ? 'Domestic credit'
+                                : 'Add demo funds'}
+                        </small>
                       </button>
                       <button onClick={() => setAction('transfer')}>
                         <span className="action-icon blue">
@@ -554,6 +600,12 @@ export default function Dashboard() {
                 </>
               )}
 
+              {active === 'Deposits' &&
+                (account ? (
+                  <DepositHub key={account.id} account={account} token={token} reload={load} />
+                ) : (
+                  <p>Open an account to fund a deposit.</p>
+                ))}
               {active === 'Accounts' && user && (
                 <Products
                   initialType={additionalType}
@@ -632,7 +684,53 @@ export default function Dashboard() {
                 <section className="panel transactions-panel">
                   <div className="section-heading">
                     <div>
-                      <h3>Recent transactions</h3>
+                      <h3>{business ? 'Business statement' : 'Recent transactions'}</h3>
+                      {business && (
+                        <p>
+                          Filtered receipts{' '}
+                          {money(
+                            totalAmount(
+                              filteredTransactions.filter((t) => ['TRANSFER_IN', 'DEPOSIT'].includes(t.type)),
+                            ),
+                          )}{' '}
+                          · Payments{' '}
+                          {money(
+                            totalAmount(
+                              filteredTransactions.filter((t) =>
+                                ['TRANSFER_OUT', 'WITHDRAWAL'].includes(t.type),
+                              ),
+                            ),
+                          )}
+                        </p>
+                      )}
+                      {account?.type === 'SALARY' && (
+                        <p>
+                          Salary credits to date{' '}
+                          {money(totalAmount(transactions.filter((t) => t.category === 'SALARY')))}
+                        </p>
+                      )}
+                      {account?.type === 'SALARY' && (
+                        <button
+                          className="subtle-button"
+                          onClick={() => filterCategory(categoryFilter ? '' : 'SALARY')}
+                        >
+                          {categoryFilter ? 'Show all' : 'Salary credits'} ·{' '}
+                          {transactions.filter((t) => t.category === 'SALARY').length}
+                        </button>
+                      )}
+                      {business && (
+                        <label className="lab">
+                          Filter category
+                          <select value={categoryFilter} onChange={(e) => filterCategory(e.target.value)}>
+                            <option value="">All categories</option>
+                            {Array.from(new Set(transactions.map((t) => t.category)))
+                              .filter(Boolean)
+                              .map((v) => (
+                                <option key={v}>{v}</option>
+                              ))}
+                          </select>
+                        </label>
+                      )}
                       <p>Your latest account &amp; UPI activity</p>
                     </div>
                     <button className="subtle-button" onClick={() => void load()}>
@@ -731,7 +829,10 @@ export default function Dashboard() {
                                   </span>
                                   <span className="transaction-name">
                                     <b>{isUpi ? 'UPI PAYMENT' : t.type.replace('_', ' ')}</b>
-                                    <small>{t.description || 'Account activity'}</small>
+                                    <small>
+                                      {t.category && t.category + ' · '}
+                                      {t.description || 'Account activity'}
+                                    </small>
                                   </span>
                                 </td>
                                 <td className="reference">{t.reference}</td>
@@ -912,6 +1013,26 @@ export default function Dashboard() {
               Available demo balance <b>{money(account?.balance || 0)}</b>
             </div>
             <form onSubmit={submitAction}>
+              {business && (
+                <label className="lab">
+                  Business category
+                  <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                    {['OTHER', 'SALES', 'SUPPLIES', 'PAYROLL', 'SERVICES'].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {action === 'deposit' && account?.type === 'SALARY' && (
+                <label className="lab">
+                  Credit type
+                  <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                    <option value="OTHER">Cash deposit</option>
+                    <option value="SALARY">Salary credit</option>
+                  </select>
+                </label>
+              )}
+              {action === 'deposit' && account?.type === 'NRE' && <p>Simulated overseas remittance in INR</p>}
               {action === 'upi' && (
                 <>
                   <Field

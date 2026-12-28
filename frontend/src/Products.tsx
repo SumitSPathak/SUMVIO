@@ -143,7 +143,7 @@ export function Products({
           </p>
           <h2>{money(a.balance)}</h2>
           <p>
-            Minimum {money(a.minimum)} · Illustrative annual rate {a.rate}%
+            Minimum {money(a.minimum)} · Fictional annual rate {a.rate}%
           </p>
           {a.type === 'MINOR' && a.userId !== user.id ? (
             <p>View only</p>
@@ -165,63 +165,6 @@ export function Products({
                 </button>
                 {a.status === 'ACTIVE' && (
                   <>
-                    <h3>Term deposits</h3>
-                    <p>
-                      Manual installments. Simple interest at maturity only. Early redemption returns
-                      principal.
-                    </p>
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const f = new FormData(e.currentTarget);
-                        void run('term', {
-                          id,
-                          kind: f.get('kind'),
-                          months: Number(f.get('months')),
-                          amount: f.get('amount'),
-                        });
-                      }}
-                    >
-                      <select aria-label="Deposit product" name="kind">
-                        <option value="FD">Fixed</option>
-                        <option value="RD">Recurring</option>
-                      </select>
-                      <input
-                        required
-                        name="months"
-                        aria-label="Term in months"
-                        placeholder="Months"
-                        type="number"
-                        min="1"
-                        max="120"
-                      />
-                      <input
-                        name="amount"
-                        aria-label="Deposit amount"
-                        required
-                        placeholder="INR"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                      />
-                      <button>Fund deposit</button>
-                    </form>
-                    {a.deposits.map((d) => (
-                      <div key={d.id}>
-                        {d.kind} {money(d.principal)} · {d.rate}% · Interest at maturity {money(d.interest)} ·
-                        Due {new Date(d.maturity).toLocaleDateString()}{' '}
-                        {d.closed ? (
-                          'Redeemed'
-                        ) : (
-                          <>
-                            {d.kind === 'RD' && (
-                              <button onClick={() => run('pay', { id: d.id })}>Pay installment</button>
-                            )}
-                            <button onClick={() => run('redeem', { id: d.id })}>Redeem</button>
-                          </>
-                        )}
-                      </div>
-                    ))}
                     <h3>Simulated cards</h3>
                     {['DEBIT', 'CREDIT'].map((kind) => (
                       <button key={kind} onClick={() => run('card', { id, kind })}>
