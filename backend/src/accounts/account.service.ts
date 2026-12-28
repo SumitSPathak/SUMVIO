@@ -9,6 +9,7 @@ export const operable = (userId: string) => ({
 export async function getUserAccounts(userId: string) {
   return prisma.account.findMany({
     where: visible(userId),
+    omit: { nominee: true, verificationId: true, invitationId: true },
     include: {
       user: { select: { fullName: true } },
       partner: { select: { fullName: true } },

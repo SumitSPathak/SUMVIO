@@ -1,3 +1,4 @@
+import { terms, invite } from '../accounts/products.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { createHash, randomBytes } from 'node:crypto';
@@ -38,7 +39,15 @@ function isUniqueConstraintError(error: unknown): error is Prisma.PrismaClientKn
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }
 
-export async function registerUser(input: RegisterInput) {
+export async function registerUser(
+  input: RegisterInput,
+  opening?: {
+    type: import('@prisma/client').AccountType;
+    partner?: string;
+    nominee?: string;
+    verificationId: string;
+  },
+) {
   const email = normalizeEmail(input.email);
   const fullName = input.fullName.trim();
 
@@ -72,11 +81,26 @@ export async function registerUser(input: RegisterInput) {
         },
       });
 
+      const type = opening?.type ?? 'SAVINGS';
+      let invitationId: string | undefined;
+      if (opening?.partner) {
+        const partner = await tx.user.findUnique({
+          where: { email: opening.partner },
+          select: { id: true, role: true },
+        });
+        if (!partner || partner.role !== 'CUSTOMER' || partner.id === user.id)
+          throw new AuthError('Choose another registered simulator customer for the invitation.', 400);
+        invitationId = (await invite(tx, user, partner.id, type)).id;
+      }
       const account = await tx.account.create({
         data: {
           accountNumber: generateAccountNumber(),
-          type: 'SAVINGS',
-          rate: Number(process.env.RATE_SAVINGS ?? 3),
+          type,
+          ...terms(type),
+          nominee: opening?.nominee,
+          verificationId: opening?.verificationId,
+          invitationId,
+          status: invitationId ? 'PENDING' : 'ACTIVE',
           currency: 'INR',
           balance: 0,
           userId: user.id,
@@ -92,7 +116,15 @@ export async function registerUser(input: RegisterInput) {
         },
       });
 
-      return { user, account };
+      if (!opening) return { user, account, session: undefined };
+      await tx.item.create({
+        data: { userId: user.id, kind: 'audit', label: 'public opening', value: account.id },
+      });
+      const refresh = randomBytes(48).toString('hex');
+      const session = await tx.session.create({
+        data: { userId: user.id, digest: digest(refresh), expires: new Date(Date.now() + 604800000) },
+      });
+      return { user, account, session: issue(user, session.id, refresh) };
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -149,7 +181,11 @@ export async function rotate(token: string) {
   });
   return changed.count ? issue(session.user, session.id, refresh) : null;
 }
-function issue(user: import('@prisma/client').User, sid: string, refresh: string) {
+function issue(
+  user: Pick<import('@prisma/client').User, 'id' | 'role' | 'fullName' | 'email' | 'phone'>,
+  sid: string,
+  refresh: string,
+) {
   const accessToken = jwt.sign(
     {
       sub: user.id,

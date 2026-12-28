@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+const OpenAccount = lazy(() => import('./OpenAccount'));
 const CustomerCarePage = lazy(() => import('./CustomerCarePage'));
 const HomePage = lazy(() => import('./HomePage'));
 const AuthPage = lazy(() => import('./AuthPage'));
@@ -19,6 +20,7 @@ export default function App() {
     >
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/open-account" element={<OpenAccount />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/support" element={<CustomerCarePage />} />

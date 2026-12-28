@@ -56,8 +56,26 @@ export type ChatMessage = {
   actionButton?: { label: string; type: 'deposit' | 'withdraw' | 'transfer' | 'upi' | 'support' };
 };
 
+let generation = 0;
+let signingOut = false;
+export async function endSession() {
+  if (signingOut) return;
+  signingOut = true;
+  generation++;
+  try {
+    // Finish any cookie rotation before revoking the server session.
+    await refreshing?.catch(() => {});
+    await request('/auth/logout', undefined, { method: 'POST', body: '{}' });
+    sessionStorage.removeItem('sumvio_token');
+    sessionStorage.removeItem('sumvio_user');
+  } finally {
+    signingOut = false;
+  }
+}
 let refreshing: Promise<void> | undefined;
 export async function request<T>(path: string, token?: string, options: RequestInit = {}): Promise<T> {
+  const started = generation;
+  if (token && (signingOut || !sessionStorage.getItem('sumvio_token'))) throw Error('Session ended');
   const response = await fetch(`${API}${path}`, {
     credentials: 'include',
     ...options,
@@ -69,6 +87,7 @@ export async function request<T>(path: string, token?: string, options: RequestI
   }).catch(() => {
     throw Error('Cannot reach SUMVIO. Check the API connection.');
   });
+  if (token && (started !== generation || signingOut)) throw Error('Session ended');
   if (response.status === 401 && token && path !== '/auth/logout') {
     refreshing ??= request<{ accessToken: string; user: User }>('/auth/refresh', undefined, {
       method: 'POST',
@@ -80,12 +99,15 @@ export async function request<T>(path: string, token?: string, options: RequestI
         sessionStorage.setItem('sumvio_token', r.accessToken);
       })
       .catch(() => {
-        sessionStorage.clear();
+        if (started !== generation || signingOut) throw Error('Session ended');
+        sessionStorage.removeItem('sumvio_token');
+        sessionStorage.removeItem('sumvio_user');
         location.assign('/login');
         throw Error('Sign in again');
       })
       .finally(() => (refreshing = undefined));
     await refreshing;
+    if (started !== generation || signingOut) throw Error('Session ended');
     return request<T>(path, undefined, {
       ...options,
       headers: { ...options.headers, Authorization: 'Bearer ' + sessionStorage.getItem('sumvio_token') },

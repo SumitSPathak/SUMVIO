@@ -86,3 +86,13 @@ Rates on ordinary accounts are informational. RD payments require manual action.
 - frontend/src/statement.test.ts
 - frontend/src/statement.ts
 - render.yaml
+
+## Public account opening
+
+The home and login pages now lead to /open-account. The catalog reads product terms from the API. A signed, short-lived SIM challenge binds a fictional profile to one product. Registration, product creation, invitation if required, audit record and login session commit together. An existing customer can carry a product selection back into the dashboard. A guardian initiates a minor account and the invited minor has view-only access after consent.
+
+The fourth local-only migration, 20261228030000_public_opening, adds pending status and optional nominee, invitation and verification fields. Direct registration still supports the legacy Savings flow. The new route creates only the selected account. The readiness check probes the new schema. Production migration and deployment remain pending approval.
+
+A repeat browser run exposed an in-flight history request that could refresh a revoked session after logout. Session changes now invalidate outstanding requests and logout waits for any ongoing refresh rotation.
+
+Final verification passed both typechecks and builds, 11 backend and 2 frontend tests, and two consecutive Chromium runs. Chromium opened only a Current Account, verified the number on the dashboard, signed back in and opened an additional Business Account. The live local catalog returned eleven products.

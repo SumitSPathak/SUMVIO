@@ -31,6 +31,7 @@ import {
   Transaction,
   UpiReceipt,
   request,
+  endSession,
   money,
   sumBalances,
   dateTime,
@@ -53,8 +54,12 @@ export default function Dashboard() {
   const [selected, setSelected] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-  const [active, setActive] = useState('Overview');
+  const [success, setSuccess] = useState<string>(() => history.state?.usr?.openingMessage || '');
+  useEffect(() => {
+    if (history.state?.usr?.openingMessage) history.replaceState({ ...history.state, usr: null }, '');
+  }, []);
+  const [additionalType] = useState<string | undefined>(() => history.state?.usr?.additionalType);
+  const [active, setActive] = useState(additionalType ? 'Accounts' : 'Overview');
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Actions: deposit | withdraw | transfer | upi
@@ -86,13 +91,11 @@ export default function Dashboard() {
 
   const logout = useCallback(async () => {
     try {
-      await request('/auth/logout', undefined, { method: 'POST', body: '{}' });
+      await endSession();
     } catch {
       setError('Server logout unavailable. Please retry.');
       return;
     }
-    sessionStorage.removeItem('sumvio_token');
-    sessionStorage.removeItem('sumvio_user');
     navigate('/login');
   }, [navigate]);
 
@@ -112,7 +115,10 @@ export default function Dashboard() {
       setAccounts(data.accounts || []);
       const current = data.accounts?.find((a) => a.id === selected) || data.accounts?.[0];
       if (current) {
-        setSelected(current.id);
+        if (selected !== current.id) {
+          setSelected(current.id);
+          return;
+        }
         const entries: Transaction[] = [];
         for (let page = 0; ; page++) {
           const history = await request<{ transactions: Transaction[] }>(
@@ -468,6 +474,12 @@ export default function Dashboard() {
                       </div>
                     </section>
                   )}
+                  {account?.status === 'PENDING' && (
+                    <div className="notice success">
+                      Invitation sent. This account becomes active once the invited customer accepts in
+                      Accounts.
+                    </div>
+                  )}
                   <section className="quick-actions">
                     <div className="section-heading">
                       <div>
@@ -475,7 +487,11 @@ export default function Dashboard() {
                         <p>Manage your demo account &amp; UPI</p>
                       </div>
                     </div>
-                    <div
+                    <fieldset
+                      disabled={
+                        account?.status !== 'ACTIVE' ||
+                        (account?.type === 'MINOR' && account.userId !== user?.id)
+                      }
                       className="action-grid"
                       style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}
                     >
@@ -507,7 +523,7 @@ export default function Dashboard() {
                         <b>Withdraw</b>
                         <small>Simulate withdrawal</small>
                       </button>
-                    </div>
+                    </fieldset>
                   </section>
 
                   <section className="panel">
@@ -540,6 +556,7 @@ export default function Dashboard() {
 
               {active === 'Accounts' && user && (
                 <Products
+                  initialType={additionalType}
                   account={account}
                   total={String(total)}
                   user={user}

@@ -9,3 +9,5 @@ Run from the monorepo root. Configure isolated local databases as documented in 
 - npm run dev starts Vite and the TypeScript API. Check both /api/health URLs in README.
 
 The tests create synthetic records with random identifiers. They leave the records in the isolated database. Browser tests cover registration, login, opening a student account, checking mobile width, making a deposit, downloading statements, transferring funds between accounts via simulated NEFT, checking both resulting balances and logout. They do not certify accessibility or hosted connectivity.
+
+The public opening smoke test uses a mobile viewport, follows both entry links, opens a Current Account with a synthetic nominee, checks the assigned number and single account, signs in again and adds a Business Account via the signed-in catalog. API tests cover identity binding, duplicate registration, failed-invitation rollback, guardian restrictions and consent.

@@ -189,6 +189,73 @@ test('consent, isolation, closure, CORS and input constraints', async () => {
   await post('banking', { action: 'status', id: o.body.id, status: 'CLOSED' }).expect(200);
   await post('banking', { action: 'status', id: o.body.id, status: 'ACTIVE' }).expect(400);
 });
+test('public opening binds verification to the requested type and creates exactly one account', async () => {
+  const path = '/api/auth/opening';
+  const products = await api.get(path + '/products').expect(200);
+  expect(products.body).toHaveLength(11);
+  for (const type of ['CURRENT', 'MINOR', 'JOINT']) {
+    const identity = { type, email: uuid() + '@example.invalid', fullName: 'Synthetic Customer' };
+    const { body: challenge } = await api
+      .post(path + '/challenge')
+      .send(identity)
+      .expect(200);
+    await api
+      .post(path + '/verify')
+      .send({ ...challenge, code: 'invalid' })
+      .expect(400);
+    const { body: proof } = await api
+      .post(path + '/verify')
+      .send(challenge)
+      .expect(200);
+    const shared = type !== 'CURRENT';
+    const data = {
+      ...identity,
+      ...proof,
+      password,
+      accepted: true,
+      partner: shared ? one.email : undefined,
+      nominee: shared ? undefined : 'Demo Nominee',
+    };
+    await api
+      .post(path)
+      .send({ ...data, type: 'SAVINGS' })
+      .expect(400);
+    if (shared) {
+      await api
+        .post(path)
+        .send({ ...data, partner: uuid() + '@example.invalid' })
+        .expect(400);
+      expect(await prisma.user.count({ where: { email: identity.email } })).toBe(0);
+    }
+    const response = await api.post(path).send(data).expect(201);
+    const { account, user, accessToken } = response.body;
+    expect(account.type).toBe(type);
+    expect(account.accountNumber).toMatch(/^SV[A-F0-9]{14}$/);
+    expect(response.headers['set-cookie'][0]).toContain('HttpOnly');
+    const auth = { Authorization: 'Bearer ' + accessToken };
+    const accounts = await api.get('/api/accounts').set(auth).expect(200);
+    expect(accounts.body.accounts).toHaveLength(1);
+    const row = await prisma.account.findUniqueOrThrow({ where: { id: account.id } });
+    expect(row.verificationId).toBeTruthy();
+    expect(row.userId).toBe(user.id);
+    if (!shared) {
+      expect(row.nominee).toBe('Demo Nominee');
+      expect(row.minimum.toString()).toBe('1000');
+      await api.post(path).send(data).expect(409);
+    } else {
+      expect(row.status).toBe('PENDING');
+      await post('banking', { action: 'status', id: row.id, status: 'ACTIVE' }, { auth }).expect(400);
+      await post('transactions/deposit', { accountId: row.id, amount: '5' }, { auth }).expect(400);
+      await post('banking', { action: 'respond', id: row.invitationId, accept: true }, one).expect(200);
+      const active = await prisma.account.findUniqueOrThrow({ where: { id: row.id } });
+      expect(active.status).toBe('ACTIVE');
+      expect(active.accountNumber).toBe(row.accountNumber);
+      await post('transactions/deposit', { accountId: row.id, amount: '5' }, one).expect(
+        type === 'MINOR' ? 404 : 201,
+      );
+    }
+  }
+}, 20000);
 test('rotation and logout', async () => {
   const r = await api.post('/api/auth/refresh').set('Cookie', one.cookie).send({}).expect(200);
   await api.post('/api/auth/refresh').set('Cookie', one.cookie).send({}).expect(401);

@@ -1,10 +1,12 @@
 # PostgreSQL rollout
 
-The repository preserves the two original migrations. The following three are additive and have been applied only to isolated local databases.
+The repository preserves the two original migrations. The following four are additive and have been applied only to isolated local databases.
 
 1. 20261228000000_simulation extends account types and adds session, item, deposit and posting tables. Unique request IDs guard transfers. New postings balance at transaction commit. Cash and term transactions use a clearing ledger.
 2. 20261228010000_term_interest adds projected interest and positive principal and installment checks.
 3. 20261228020000_ledger_guards blocks edits and deletions of ledger rows and checks transfer pairs at commit. Use compensating entries for corrections.
+
+4. 20261228030000_public_opening adds PENDING status, a nullable nominee, and unique verification and invitation identifiers. No existing account is changed. New shared reservations become ACTIVE on consent or CLOSED on decline. Existing dashboard invitations keep their original acceptance workflow.
 
 ## Before any hosted change
 

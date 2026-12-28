@@ -124,10 +124,16 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               {busy ? 'Please wait…' : isRegister ? 'Create account' : 'Log in'} <ArrowUpRight size={17} />
             </button>
           </form>
-          <div className="auth-switch">
-            {isRegister ? 'Already have an account?' : "Don't have an account?"}{' '}
-            <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Log in' : 'Create one'}</Link>
-          </div>
+          {!isRegister && (
+            <Link className="btn btn-primary btn-full" to="/open-account">
+              Open New Account <ArrowUpRight size={17} />
+            </Link>
+          )}
+          {isRegister && (
+            <div className="auth-switch">
+              Already have an account? <Link to="/login">Log in</Link>
+            </div>
+          )}
           <div className="auth-disclaimer">
             <CircleHelp size={15} /> Need help?{' '}
             <Link to="/support" style={{ textDecoration: 'underline', fontWeight: 600 }}>

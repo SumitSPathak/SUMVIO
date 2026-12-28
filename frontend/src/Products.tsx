@@ -16,6 +16,7 @@ const types = [
   'NRO',
 ];
 export function Products({
+  initialType,
   total,
   account: a,
   user,
@@ -24,6 +25,7 @@ export function Products({
   choose,
   send,
 }: {
+  initialType?: string;
   total: string;
   account?: Account;
   user: User;
@@ -36,7 +38,7 @@ export function Products({
   const [admin, stats] = useState<Admin>();
   const [error, warn] = useState('');
   const [busy, lock] = useState(false);
-  const [type, select] = useState('SAVINGS');
+  const [type, select] = useState(initialType || 'SAVINGS');
   const [partner, email] = useState('');
   const [review, step] = useState(false);
   const shared = ['MINOR', 'JOINT'].includes(type);
@@ -146,7 +148,7 @@ export function Products({
           {a.type === 'MINOR' && a.userId !== user.id ? (
             <p>View only</p>
           ) : (
-            a.status !== 'CLOSED' && (
+            !['PENDING', 'CLOSED'].includes(a.status) && (
               <>
                 <button
                   onClick={() => run('status', { id, status: a.status === 'ACTIVE' ? 'FROZEN' : 'ACTIVE' })}

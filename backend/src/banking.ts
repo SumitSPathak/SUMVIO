@@ -1,3 +1,4 @@
+import { terms, invite as createInvite } from './accounts/products.js';
 import { notify } from './notifications.js';
 import { Router } from 'express';
 import { AccountType, Prisma } from '@prisma/client';
@@ -151,6 +152,30 @@ banking.post('/', async (req, res, next) => {
           });
           if (!invite) fail('Invitation expired');
           await tx.item.update({ where: { id: c.id }, data: { active: false } });
+          const reserved = await tx.account.findUnique({ where: { invitationId: invite.id } });
+          if (reserved) {
+            if (
+              reserved.status !== 'PENDING' ||
+              reserved.userId !== invite.value ||
+              reserved.type !== invite.kind
+            )
+              fail('Invitation unavailable');
+            const activated = await tx.account.update({
+              where: { id: reserved.id },
+              data: { status: c.accept ? 'ACTIVE' : 'CLOSED', partnerId: c.accept ? userId : null },
+            });
+            await tx.item.create({
+              data: {
+                userId: reserved.userId,
+                kind: 'notice',
+                label: invite.kind + ' invitation',
+                value: c.accept
+                  ? 'Accepted. Your account is active.'
+                  : 'Declined. The reservation is closed.',
+              },
+            });
+            return c.accept ? { id: activated.id } : { declined: true };
+          }
           if (!c.accept) return { declined: true };
           return tx.account.create({
             data: {
@@ -172,26 +197,10 @@ banking.post('/', async (req, res, next) => {
             fail('Enter another registered simulator customer');
           if (partner) {
             const owner = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-            await tx.item.create({
-              data: {
-                userId: partner.id,
-                kind: 'notice',
-                label: c.type + ' invitation',
-                value: 'Open Accounts to review the invitation from ' + owner.email,
-              },
-            });
-            return tx.item.create({
-              data: { kind: c.type, userId: partner.id, label: owner.email, value: userId },
-            });
+            return createInvite(tx, owner, partner.id, c.type);
           }
-          const minimum =
-            ({ CURRENT: 1000, BUSINESS: 5000, NRE: 1000, NRO: 1000 } as Record<string, number>)[c.type] ?? 0;
-          const rate = Number(
-            process.env['RATE_' + c.type] ??
-              (['CURRENT', 'BUSINESS'].includes(c.type) ? 0 : c.type === 'SENIOR_CITIZEN' ? 4 : 3),
-          );
           return tx.account.create({
-            data: { type: c.type, userId, minimum, rate, accountNumber: generateAccountNumber() },
+            data: { type: c.type, userId, ...terms(c.type), accountNumber: generateAccountNumber() },
           });
         }
         case 'status': {
@@ -199,7 +208,8 @@ banking.post('/', async (req, res, next) => {
             where: { id: c.id, ...operable(userId) },
             include: { deposits: { where: { closed: false } } },
           });
-          if (!account || account.status === 'CLOSED') fail('Account unavailable');
+          if (!account || account.status === 'CLOSED' || account.status === 'PENDING')
+            fail('Account unavailable');
           if (
             c.status === 'CLOSED' &&
             (account.status !== 'ACTIVE' || !account.balance.isZero() || account.deposits.length)

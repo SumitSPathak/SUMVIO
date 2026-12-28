@@ -71,7 +71,10 @@ app.use('/api', (_req, res, next) => {
 // Health check
 app.get('/api/health', async (_req, res) => {
   try {
-    await prisma.deposit.findFirst({ select: { interest: true } });
+    await Promise.all([
+      prisma.deposit.findFirst({ select: { interest: true } }),
+      prisma.account.findFirst({ select: { verificationId: true, invitationId: true, nominee: true } }),
+    ]);
   } catch {
     res.status(503).json({ error: { message: 'Database unavailable or migrations pending' } });
     return;

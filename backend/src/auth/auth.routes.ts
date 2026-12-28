@@ -1,3 +1,4 @@
+import { opening } from './opening.js';
 import { digest, rotate } from './auth.service.js';
 import { setRefresh } from './auth.controller.js';
 import { prisma } from '../lib/prisma.js';
@@ -43,6 +44,7 @@ authRouter.post(['/refresh', '/logout'], async (req, res, next) => {
     next(e);
   }
 });
+authRouter.use('/opening', opening);
 authRouter.post('/register', registerController);
 authRouter.post('/login', loginController);
 

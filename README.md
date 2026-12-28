@@ -2,6 +2,14 @@
 
 Developed by Sumit Pathak. Educational banking simulation only. Use fictional names, example.invalid addresses and synthetic phone numbers. No external payments or identity verification.
 
+## Open a simulator account
+
+Choose **Open New Account** on the home or login page, or visit [/open-account](http://localhost:5173/open-account). Browse all eleven account types before signing up. Enter a fictional name and email, match the temporary SIM code shown on screen, add an optional nominee where applicable and create unique demo credentials. Confirm the review screen to generate one simulated account number and sign in automatically.
+
+The SIM check is a practice exercise. It does not verify a person's real identity or send a message. For a minor account, register as the guardian and invite the existing minor simulator profile. For a joint account, invite a registered co-owner. The number is reserved until the invited customer accepts under Accounts. A declined invitation closes the reservation.
+
+Existing customers can select **Open or manage** in the dashboard. Signed-in visitors to the public catalog can carry the selected product into that form. Fixed and recurring deposits are funded after activation.
+
 ## Features and architecture
 
 SUMVIO uses npm workspaces. The React application lazy-loads the home, authentication, support and dashboard routes. The browser talks to an Express API through the development proxy or a configured HTTPS endpoint. Prisma manages PostgreSQL storage. No browser code needs database credentials.
@@ -38,7 +46,7 @@ Run npm run typecheck, npm test and npm run build. Install Chromium with npx pla
 
 - Vercel uses frontend as project root with the Vite preset and dist output. vercel.json selects the workspace build, handles SPA routes and adds security headers. Enable access to workspace files outside the frontend root for the shared lockfile. Set VITE_API_URL to the HTTPS API origin followed by /api.
 - Render uses render.yaml from repository root with automatic deploys disabled. Set TRUST_PROXY_HOPS to 0 unless the service is behind exactly one verified proxy. Supply an exact FRONTEND_URL origin without a trailing slash, and Neon pooled runtime and direct migration connections with TLS. PORT comes from the host. Verify proxy topology before enabling TRUST_PROXY_HOPS=1. Use same-site custom domains for cookie compatibility and verify refresh and logout in the target browser.
-- Review the three pending migrations before authorizing any hosted database change. Render does not auto-migrate. Health returns 503 until the schema is ready. Verify CORS, sign-in and the database on staging before production.
+- Review the four pending migrations before authorizing any hosted database change. Render does not auto-migrate. Health returns 503 until the schema is ready. Verify CORS, sign-in and the database on staging before production.
 - Roles are assigned by a trusted database operator. Public registration creates customers only. Keep service credentials, .env files and test databases private.
 
 ## Simulation limits
