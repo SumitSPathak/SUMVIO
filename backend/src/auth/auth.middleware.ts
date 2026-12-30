@@ -16,6 +16,24 @@ declare global {
   }
 }
 
+// Cache only within this request; session revocation and role are still checked in PostgreSQL.
+const verified = new WeakMap<object, jwt.JwtPayload>();
+export function verifiedAccessToken(req: Pick<Request, 'headers'>): jwt.JwtPayload | undefined {
+  const cached = verified.get(req);
+  if (cached) return cached;
+  const header = req.headers.authorization;
+  const secret = process.env.JWT_ACCESS_SECRET;
+  if (!header?.startsWith('Bearer ') || !secret || secret.length < 32) return;
+  const decoded = jwt.verify(header.slice(7).trim(), secret, {
+    issuer: 'sumvio-api', audience: 'sumvio-client', algorithms: ['HS256'],
+  });
+  if (typeof decoded !== 'string' && typeof decoded.sub === 'string' && decoded.sub &&
+      typeof decoded.sid === 'string' && ['ADMIN', 'CUSTOMER'].includes(decoded.role)) {
+    verified.set(req, decoded);
+    return decoded;
+  }
+}
+
 function unauthorized(res: Response, message: string): void {
   res.status(401).json({
     error: {
@@ -52,19 +70,8 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
   }
 
   try {
-    const decoded = jwt.verify(token, secret, {
-      issuer: 'sumvio-api',
-      audience: 'sumvio-client',
-      algorithms: ['HS256'],
-    });
-
-    if (
-      typeof decoded === 'string' ||
-      typeof decoded.sub !== 'string' ||
-      !decoded.sub ||
-      typeof decoded.role !== 'string' ||
-      !['ADMIN', 'CUSTOMER'].includes(decoded.role)
-    ) {
+    const decoded = verifiedAccessToken(req);
+    if (!decoded || typeof decoded.sub !== 'string') {
       unauthorized(res, 'Invalid authentication token');
       return;
     }
@@ -78,6 +85,7 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
           expires: { gt: new Date() },
           user: { role: decoded.role },
         },
+        select: { id: true },
       }))
     ) {
       unauthorized(res, 'Session ended');
@@ -97,3 +105,4 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
     unauthorized(res, 'Token is invalid or expired');
   }
 }
+

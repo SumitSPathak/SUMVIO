@@ -475,6 +475,37 @@ test('public opening binds verification to the requested type and creates exactl
     }
   }
 }, 20000);
+// Independent fixture accounts: no assumptions about balances from earlier tests.
+test('simultaneous distinct transfers cannot overspend and conserve balances', async () => {
+  const a = await prisma.account.create({ data: { accountNumber: 'SV' + uuid().replaceAll('-', '').slice(0, 14).toUpperCase(), userId: one.user.id, type: 'ZERO_BALANCE' } });
+  const b = await prisma.account.create({ data: { accountNumber: 'SV' + uuid().replaceAll('-', '').slice(0, 14).toUpperCase(), userId: two.user.id, type: 'ZERO_BALANCE' } });
+  await post('transactions/deposit', { accountId: a.id, amount: '100' }).expect(201);
+  const attempts = await Promise.all(Array.from({ length: 5 }, () => post('transactions/transfer', {
+    fromAccountId: a.id, toAccountNumber: b.accountNumber, amount: '60', requestId: uuid(),
+  })));
+  expect(attempts.filter(r => r.status === 200)).toHaveLength(1);
+  expect(attempts.every(r => [200, 400, 409].includes(r.status))).toBe(true);
+  const balances = await prisma.account.findMany({ where: { id: { in: [a.id, b.id] } } });
+  expect(balances.find(x => x.id === a.id)!.balance.toFixed(2)).toBe('40.00');
+  expect(balances.find(x => x.id === b.id)!.balance.toFixed(2)).toBe('60.00');
+  const ref = attempts.find(r => r.status === 200)!.body.reference;
+  expect(await prisma.transaction.count({ where: { reference: ref } })).toBe(2);
+  expect((await prisma.posting.aggregate({ where: { reference: ref }, _sum: { delta: true } }))._sum.delta!.isZero()).toBe(true);
+});
+
+test('opposite direction transfers conserve total and cannot deadlock permanently', async () => {
+  const a = await prisma.account.create({ data: { accountNumber: 'SV' + uuid().replaceAll('-', '').slice(0, 14).toUpperCase(), userId: one.user.id, type: 'ZERO_BALANCE' } });
+  const b = await prisma.account.create({ data: { accountNumber: 'SV' + uuid().replaceAll('-', '').slice(0, 14).toUpperCase(), userId: two.user.id, type: 'ZERO_BALANCE' } });
+  await post('transactions/deposit', { accountId: a.id, amount: '100' }).expect(201);
+  await post('transactions/deposit', { accountId: b.id, amount: '100' }, two).expect(201);
+  const [first, second] = await Promise.all([
+    post('transactions/transfer', { fromAccountId: a.id, toAccountNumber: b.accountNumber, amount: '10', requestId: uuid() }),
+    post('transactions/transfer', { fromAccountId: b.id, toAccountNumber: a.accountNumber, amount: '10', requestId: uuid() }, two),
+  ]);
+  expect([first.status, second.status]).toEqual([200, 200]);
+  for (const id of [a.id, b.id]) expect((await prisma.account.findUniqueOrThrow({ where: { id } })).balance.toFixed(2)).toBe('100.00');
+});
+
 test('rotation and logout', async () => {
   const r = await api.post('/api/auth/refresh').set('Cookie', one.cookie).send({}).expect(200);
   await api.post('/api/auth/refresh').set('Cookie', one.cookie).send({}).expect(401);

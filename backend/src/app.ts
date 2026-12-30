@@ -10,6 +10,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 
+import { verifiedAccessToken } from './auth/auth.middleware.js';
 import authRouter from './auth/auth.routes.js';
 import accountRouter from './accounts/account.routes.js';
 import transactionRouter from './transactions/transaction.routes.js';
@@ -53,6 +54,17 @@ app.use(express.json({ limit: '1mb' }));
 const apiRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 300,
+  // Keep auth endpoints and invalid/missing tokens IP-limited. Valid signed tokens
+  // get their own quota so customers behind one NAT do not share 300 requests.
+  keyGenerator(req) {
+    if (!/^\/auth(?:\/|$)/i.test(req.path)) {
+      try {
+        const token = verifiedAccessToken(req);
+        if (token?.sub) return `user:${token.sub}`;
+      } catch { /* Invalid tokens remain IP-limited. */ }
+    }
+    return `ip:${req.ip ?? req.socket.remoteAddress ?? 'unknown'}`;
+  },
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: {
@@ -150,3 +162,4 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
     },
   });
 });
+

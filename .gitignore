@@ -29,3 +29,8 @@ pgpw
 *.pdf
 playwright-report/
 test-results/
+
+
+# Local-only load fixtures contain synthetic bearer tokens.
+backend/load/fixtures.local.json
+backend/load/summary.local.json
