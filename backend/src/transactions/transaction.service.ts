@@ -78,6 +78,8 @@ export async function runSerializableTransaction<T>(
 
         throw error;
       }
+      // Randomized bounded backoff avoids synchronized retry storms.
+      await new Promise((resolve) => setTimeout(resolve, 10 * 2 ** (attempt - 1) + Math.random() * 20));
     }
   }
 
@@ -252,15 +254,14 @@ export async function transferMoney(input: TransferInput, userId: string) {
     const senderAfter = senderBefore.minus(amount);
     const receiverAfter = receiverBefore.plus(amount);
 
-    await tx.account.update({
-      where: { id: sender.id },
-      data: { balance: senderAfter },
-    });
-
-    await tx.account.update({
-      where: { id: receiver.id },
-      data: { balance: receiverAfter },
-    });
+    // Consistent lock acquisition order reduces deadlocks for A -> B and B -> A.
+    const updates = [
+      { id: sender.id, balance: senderAfter },
+      { id: receiver.id, balance: receiverAfter },
+    ].sort((a, b) => a.id.localeCompare(b.id));
+    for (const update of updates) {
+      await tx.account.update({ where: { id: update.id }, data: { balance: update.balance } });
+    }
 
     await tx.item.create({ data: { userId, kind: 'audit', label: input.rail, value: reference } });
     await notify(tx, sender, input.rail + ' sent', amount);
@@ -331,3 +332,4 @@ export async function getTransactionHistory(accountId: string, userId: string, p
     take: 100,
   });
 }
+

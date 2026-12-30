@@ -48,6 +48,7 @@ model Account {
   interestCarry  Decimal       @default(0) @db.Decimal(14, 10)
 
   @@index([userId, status])
+  @@index([partnerId])
 }
 
 model Transaction {
@@ -67,7 +68,8 @@ model Transaction {
   createdAt     DateTime        @default(now())
   account       Account         @relation(fields: [accountId], references: [id])
 
-  @@index([accountId, createdAt])
+  @@index([accountId, createdAt, id])
+  @@index([depositId, createdAt])
   @@index([reference])
 }
 
@@ -149,6 +151,7 @@ model Deposit {
   closed       Boolean       @default(false)
 
   @@index([closed, maturity])
+  @@index([accountId, closed])
 }
 
 model Item {
@@ -162,6 +165,7 @@ model Item {
   createdAt DateTime @default(now())
 
   @@index([userId, kind])
+  @@index([userId, kind, active, createdAt])
 }
 
 model Posting {
@@ -172,3 +176,4 @@ model Posting {
 
   @@index([reference])
 }
+
